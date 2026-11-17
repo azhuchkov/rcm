@@ -18,6 +18,9 @@ install them in a different source directory. Remember to first create
 standard rc files, then use
 .Nm
 on them.
+Missing input files are reported to stderr before any files are moved.
+The command exits nonzero if an input is missing or an operation fails.
+An operation failure stops processing; earlier successful changes remain.
 .
 .Pp
 .

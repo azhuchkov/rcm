@@ -1,8 +1,8 @@
   $ . "$TESTDIR/helper.sh"
 
-Both commands report every missing source on stderr, even in quiet mode
+All source commands report every missing source on stderr, even in quiet mode
 
-  $ for command in rcup rcdn; do
+  $ for command in rcup rcdn lsrc; do
   >   "$command" -q missing 'missing file' > output
   >   echo "status: $?"
   >   cat output
@@ -12,6 +12,9 @@ Both commands report every missing source on stderr, even in quiet mode
   status: 1
   rcdn: file not found in dotfiles directories: missing
   rcdn: file not found in dotfiles directories: missing file
+  status: 1
+  lsrc: file not found in dotfiles directories: missing
+  lsrc: file not found in dotfiles directories: missing file
   status: 1
 
 Do not install or remove valid files when another requested source is missing
@@ -31,10 +34,11 @@ Accept sources in any selected directory, host, or tag
 
   $ mkdir -p .other-dotfiles/host-test .other-dotfiles/tag-work
   $ touch .other-dotfiles/host-test/hosted .other-dotfiles/tag-work/tagged
-  $ for command in rcup rcdn; do
+  $ for command in rcup rcdn lsrc; do
   >   "$command" -q -d .dotfiles -d .other-dotfiles -B test -t work ./hosted ././tagged
   >   echo "status: $?"
   > done
+  status: 0
   status: 0
   status: 0
 
@@ -50,10 +54,11 @@ Only selected directories and tags count
 Existing empty directories and excluded files are valid sources
 
   $ mkdir .dotfiles/empty
-  $ for command in rcup rcdn; do
+  $ for command in rcup rcdn lsrc; do
   >   "$command" -x example example empty
   >   echo "status: $?"
   > done
+  status: 0
   status: 0
   status: 0
 
@@ -128,7 +133,7 @@ Configured source-directory globs work too
 
 An unmatched source-directory glob still reports missing operands
 
-  $ for command in rcup rcdn; do
+  $ for command in rcup rcdn lsrc; do
   >   "$command" -q -d 'absent-dots-*' example
   >   echo "status: $?"
   > done
@@ -136,3 +141,18 @@ An unmatched source-directory glob still reports missing operands
   status: 1
   rcdn: file not found in dotfiles directories: example
   status: 1
+  lsrc: file not found in dotfiles directories: example
+  status: 1
+
+lsrc accepts operand and directory globs without losing spaces in explicit names
+
+  $ lsrc -d 'dots-*' -B test -t work 'exam*' 'host*' 'tag*'
+  */.hosted:*/dots-two/host-test/hosted (glob)
+  */.tagged:*/dots-two/tag-work/tagged (glob)
+  */.example:*/dots-two/example (glob)
+  $ lsrc 'sub dir[1]/example'
+  */.sub dir[1]/example:*/.dotfiles/sub dir[1]/example (glob)
+  $ lsrc example 'no-match*'
+  lsrc: file not found in dotfiles directories: no-match*
+  [1]
+  $ lsrc -d .empty-dotfiles

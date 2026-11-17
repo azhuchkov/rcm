@@ -306,7 +306,10 @@ handle_command_line() {
   MK_DIRS="${never_symlink_dirs:-$MK_DIRS}"
   UNDOTTED="${undotted:-$UNDOTTED}"
   NEVER_UNDOTTED="${never_undotted:-$NEVER_UNDOTTED}"
-  FILES="$@"
+  FILES=
+  for file; do
+    FILES="$FILES $(encode "$file")"
+  done
 
   $DEBUG "TAGS: $TAGS"
   $DEBUG "DOTFILES_DIRS: $DOTFILES_DIRS"
@@ -335,6 +338,8 @@ $DEBUG "UNDOTTED: $UNDOTTED"
 $DEBUG "NEVER_UNDOTTED: $NEVER_UNDOTTED"
 
 relative_root_dir="$PWD"
+
+check_requested_files lsrc "$DOTFILES_DIRS" "$TAGS" "$HOSTNAME" "$FILES" || exit $?
 
 for DOTFILES_DIR in $DOTFILES_DIRS; do
   cd -- "$relative_root_dir"

@@ -29,6 +29,7 @@ TESTS = \
 	test/mkrc-hostname.t \
 	test/mkrc-no-dotfiles-dir-found.t \
 	test/mkrc-no-symlinks.t \
+	test/mkrc-failures.t \
 	test/mkrc-one-dotfile-arg.t \
 	test/mkrc-simple-output.t \
 	test/mkrc-spaces.t \

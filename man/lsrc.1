@@ -20,6 +20,9 @@
 .Sh DESCRIPTION
 This program lists all configuration files, both the sources in the
 dotfiles directories and the destinations in your home directory.
+If an explicitly requested source cannot be found in any selected dotfiles,
+host, or tag directory, an error is printed to stderr and the command
+exits nonzero without printing a listing.
 .
 See
 .Xr rcup 1 ,
