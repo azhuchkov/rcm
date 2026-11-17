@@ -1,5 +1,9 @@
 rcm (@PACKAGE_VERSION@) unstable; urgency=low
 
+  * BUGFIX: rcdn handles -I, -k, and -s options correctly.
+  * BUGFIX: stop on hook failures across multiple dotfiles directories.
+  * BUGFIX: run hooks whose paths contain spaces or backslashes.
+  * BUGFIX: compare lsrc destinations literally without invoking grep.
   * BUGFIX: mkrc rejects missing inputs and stops on failed operations.
   * BUGFIX: lsrc reports missing requested sources, matching rcup and rcdn.
   * BUGFIX: rcup and rcdn report missing requested source files and fail.

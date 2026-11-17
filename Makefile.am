@@ -52,6 +52,7 @@ TESTS = \
 	test/rcup-usage.t \
 	test/rcdn-hooks.t \
 	test/rcdn-changes.t \
+	test/rcdn-options.t \
 	test/rcdn-hooks-failure.t \
 	test/rcdn-hooks-run-in-situ.t \
 	test/rcdn-hooks-run-in-order.t \

@@ -27,3 +27,12 @@ Ensure that hooks run when output of lsrc is non-empty
   > rcup
   '*/.dotfiles/testrc' -> '*/.testrc' (glob)
   ../../test-hooks-run-in-situ-820a557b-1acb-4e86-8c5b-feb2536b5777
+
+Hook paths containing spaces and backslashes run in their own directory
+
+  $ mkdir -p '.dotfiles/hooks/pre-up/with spaces'
+  $ printf '#!/bin/sh\npwd\n' > '.dotfiles/hooks/pre-up/with spaces/hook\name'
+  $ chmod +x '.dotfiles/hooks/pre-up/with spaces/hook\name'
+  $ rcup -q
+  */.dotfiles/hooks/pre-up/with spaces (glob)
+  ../../test-hooks-run-in-situ-820a557b-1acb-4e86-8c5b-feb2536b5777
