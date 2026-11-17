@@ -85,40 +85,61 @@ handle_command_line() {
   REQUESTED_FILES="$files"
   RUN_HOOKS="$run_hooks"
 
-  for tag in "$tags"; do
-    LS_ARGS="$LS_ARGS -t \"$tag\""
-  done
-  for dotfiles_dir in "$dotfiles_dirs"; do
-    LS_ARGS="$LS_ARGS -d \"$dotfiles_dir\""
-  done
-  for exclude in "$excludes"; do
-    LS_ARGS="$LS_ARGS -x \"$exclude\""
-  done
-  for include in "$includes"; do
-    LS_ARGS="$LS_ARGS -I \"$include\""
-  done
-  for symlink_dir in "$symlink_dirs"; do
-    LS_ARGS="$LS_ARGS -S \"$symlink_dir\""
-  done
-  for never_symlink_dir in "$never_symlink_dirs"; do
-    LS_ARGS="$LS_ARGS -s \"$never_symlink_dir\""
-  done
-  for undot in "$undotted"; do
-    LS_ARGS="$LS_ARGS -U \"$undot\""
-  done
-  for never_undot in "$never_undotted"; do
-    LS_ARGS="$LS_ARGS -u \"$never_undot\""
-  done
-
-  LS_ARGS="$LS_ARGS -B \"$hostname\" $files"
-
-  $DEBUG "LS_ARGS: $LS_ARGS"
+  LSRC_TAGS="$tags"
+  LSRC_DOTFILES_DIRS="$dotfiles_dirs"
+  LSRC_EXCLUDES="$excludes"
+  LSRC_INCLUDES="$includes"
+  LSRC_SYMLINK_DIRS="$symlink_dirs"
+  LSRC_NEVER_SYMLINK_DIRS="$never_symlink_dirs"
+  LSRC_UNDOTTED="$undotted"
+  LSRC_NEVER_UNDOTTED="$never_undotted"
+  LSRC_HOSTNAME="$hostname"
+  LSRC_FILES="$files"
 }
-
-LS_ARGS=-F
 
 handle_command_line "$@"
 : ${DOTFILES_DIRS:=$DOTFILES_DIRS $DEFAULT_DOTFILES_DIR}
+
+run_lsrc() {
+  local shell_options="$-"
+
+  # Build positional arguments instead of evaluating a command string. This
+  # keeps shell metacharacters in literal filenames from becoming syntax.
+  set -f
+  set -- -F
+  for tag in "$LSRC_TAGS"; do
+    set -- "$@" -t "$tag"
+  done
+  for dotfiles_dir in "$LSRC_DOTFILES_DIRS"; do
+    set -- "$@" -d "$dotfiles_dir"
+  done
+  for exclude in "$LSRC_EXCLUDES"; do
+    set -- "$@" -x "$exclude"
+  done
+  for include in "$LSRC_INCLUDES"; do
+    set -- "$@" -I "$include"
+  done
+  for symlink_dir in "$LSRC_SYMLINK_DIRS"; do
+    set -- "$@" -S "$symlink_dir"
+  done
+  for never_symlink_dir in "$LSRC_NEVER_SYMLINK_DIRS"; do
+    set -- "$@" -s "$never_symlink_dir"
+  done
+  for undot in "$LSRC_UNDOTTED"; do
+    set -- "$@" -U "$undot"
+  done
+  for never_undot in "$LSRC_NEVER_UNDOTTED"; do
+    set -- "$@" -u "$never_undot"
+  done
+  set -- "$@" -B "$LSRC_HOSTNAME"
+  set -- "$@" $LSRC_FILES
+
+  case "$shell_options" in
+    *f*) ;;
+    *) set +f ;;
+  esac
+  lsrc "$@"
+}
 
 run_hooks pre down
 pre_dn_ret=$?
@@ -129,7 +150,7 @@ fi
 
 check_requested_files rcdn "${REQUESTED_DOTFILES_DIRS:-$DOTFILES_DIRS}" "$tags" "$REQUESTED_HOSTNAME" "$REQUESTED_FILES" || exit $?
 
-dests_and_srcs="$(eval "lsrc $LS_ARGS")"
+dests_and_srcs="$(run_lsrc)"
 
 saved_ifs="$IFS"
 IFS='

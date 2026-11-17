@@ -8,3 +8,21 @@ Should create symlinks for files in directories with whitespace in their names
   $ rcup >/dev/null
 
   $ assert_linked "$HOME/.sub dir/example" "$HOME/.dotfiles/sub dir/example"
+
+Shell metacharacters in filenames are treated literally
+
+  $ touch '.dotfiles/unsafe; touch pwned'
+  $ rcup -q 'unsafe; touch pwned'
+  $ refute 'rcup must not execute filename text' -e pwned
+  $ assert_linked "$HOME/.unsafe; touch pwned" "$HOME/.dotfiles/unsafe; touch pwned"
+  $ rcdn -q 'unsafe; touch pwned'
+  $ refute 'rcdn must not execute filename text' -e pwned
+
+Shell metacharacters cannot create files through operand evaluation
+
+  $ touch '.dotfiles/unsafe;>pwned'
+  $ rcup -q 'unsafe;>pwned'
+  $ refute 'rcup must not evaluate redirections in filenames' -e pwned
+  $ assert_linked "$HOME/.unsafe;>pwned" "$HOME/.dotfiles/unsafe;>pwned"
+  $ rcdn -q 'unsafe;>pwned'
+  $ refute 'rcdn must not evaluate redirections in filenames' -e pwned
