@@ -17,6 +17,17 @@ Report copies installed with -C
   $ cat .copied
   copied
 
+-C replaces an identical symlink with a copy
+
+  $ echo transition > .dotfiles/transition
+  $ rcup -q transition
+  $ assert_linked "$HOME/.transition" "$HOME/.dotfiles/transition"
+  $ rcup -C transition
+  '*/.dotfiles/transition' -> '*/.transition' (glob)
+  $ refute ' -C should replace symlink with copy' -h .transition
+  $ cat .transition
+  transition
+
 -C replaces even identical copies
 
   $ rcup -C copied
@@ -31,6 +42,20 @@ COPY_ALWAYS skips identical copies and reports updates
   '*/.dotfiles/copied' -> '*/.copied' (glob)
   $ cat .copied
   updated
+
+COPY_ALWAYS replaces an identical symlink with a copy
+
+  $ rm .rcrc
+  $ echo always > .dotfiles/always
+  $ rcup always
+  '*/.dotfiles/always' -> '*/.always' (glob)
+  $ assert_linked "$HOME/.always" "$HOME/.dotfiles/always"
+  $ echo 'COPY_ALWAYS="always"' > .rcrc
+  $ rcup always
+  '*/.dotfiles/always' -> '*/.always' (glob)
+  $ refute 'COPY_ALWAYS should replace symlink with copy' -h .always
+  $ cat .always
+  always
 
 Report identical files that are replaced with symlinks
 
