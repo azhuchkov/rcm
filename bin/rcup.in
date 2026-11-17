@@ -107,7 +107,11 @@ link_file() {
 
   action="$(link_or_copy "$sigil")"
   $DEBUG "$action $src $dest"
-  $action "$src" "$dest"
+  $action "$src" "$dest" || return $?
+
+  if [ "$GENERATE" -eq 0 ] && [ "$VERBOSE" = : ]; then
+    $PRINT "'$src' -> '$dest'"
+  fi
 }
 
 replace_file() {

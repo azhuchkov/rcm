@@ -42,6 +42,7 @@ TESTS = \
 	test/rcrc-lsrc-excludes.t \
 	test/rcrc.t \
 	test/rcup-link-files.t \
+	test/rcup-changes.t \
 	test/rcup-hostname.t \
 	test/rcup-standalone.t \
 	test/rcup-symlink-dirs.t \

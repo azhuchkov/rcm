@@ -29,6 +29,12 @@ See
 .Sx DIRECTORY LAYOUT
 for details on the directory layout.
 .Pp
+Successfully installed or replaced files are printed to
+.Li stdout .
+Unchanged files are not printed by default. Use
+.Fl q
+to suppress change messages.
+.Pp
 It supports these options:
 .Bl -tag -width "-x EXCL_PAT"
 .It Fl B Ar HOSTNAME
