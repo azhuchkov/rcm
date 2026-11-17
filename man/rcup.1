@@ -35,6 +35,10 @@ Unchanged files are not printed by default. Use
 .Fl q
 to suppress change messages.
 .Pp
+If an explicitly requested source file cannot be found in any selected
+dotfiles, host, or tag directory, an error is printed to stderr and the
+command exits nonzero before installing files.
+.Pp
 It supports these options:
 .Bl -tag -width "-x EXCL_PAT"
 .It Fl B Ar HOSTNAME

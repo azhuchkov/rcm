@@ -185,6 +185,66 @@ append_variable() {
   fi
 }
 
+requested_file_exists() {
+  (
+    cd -- "$1" 2>/dev/null || exit 1
+    # lsrc expands encoded operands in each source directory before decoding.
+    set +f
+    for file in $2; do
+      [ -e "$(decode "$file")" ] && exit 0
+    done
+    exit 1
+  )
+}
+
+check_requested_files() {
+  local command="$1"
+  local dotfiles_dirs="$2"
+  local tags="$3"
+  local hostname="$4"
+  local files="$5"
+  local escaped_file file dotfiles_dir tag found
+  local result=0
+  local shell_options="$-"
+
+  # Check sources before filtering: excluded files and empty directories exist,
+  # even though lsrc may produce no installation entries for them.
+  set -f
+  for escaped_file in $files; do
+    file="$(decode "$escaped_file")"
+    found=0
+    # Match lsrc's directory expansion without expanding the operand list.
+    set +f
+    for dotfiles_dir in $dotfiles_dirs; do
+      set +f
+      dotfiles_dir=$(eval echo "$dotfiles_dir")
+      set -f
+      if requested_file_exists "$dotfiles_dir" "$escaped_file" ||
+         requested_file_exists "$dotfiles_dir/host-$hostname" "$escaped_file"; then
+        found=1
+        break
+      fi
+      for tag in $tags; do
+        if requested_file_exists "$dotfiles_dir/tag-$tag" "$escaped_file"; then
+          found=1
+          break
+        fi
+      done
+      [ "$found" -eq 1 ] && break
+    done
+    set -f
+    if [ "$found" -eq 0 ]; then
+      echo_stderr "$command: file not found in dotfiles directories: $file"
+      result=1
+    fi
+  done
+  case "$shell_options" in
+    *f*) ;;
+    *) set +f ;;
+  esac
+  return "$result"
+}
+
 : ${RCRC:=$HOME/.rcrc}
 
 if [ -r "$RCRC" ]; then

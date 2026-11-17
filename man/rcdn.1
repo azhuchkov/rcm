@@ -54,6 +54,11 @@ Missing files and skipped files are not printed by default. Use
 .Fl q
 to suppress change messages.
 .Pp
+If an explicitly requested source file cannot be found in any selected
+dotfiles, host, or tag directory, an error is printed to stderr and the
+command exits nonzero before removing files.
+Already absent installed files are silently skipped.
+.Pp
 Hooks will be executed one at a time, sorted alphabetically. For instance,
 .Pa hooks/pre-down/animals
 will run before
