@@ -1,5 +1,6 @@
 rcm (@PACKAGE_VERSION@) unstable; urgency=low
 
+  * Feature: rcdn reports removed files and symlinks by default.
   * Feature: rcup reports installed and replaced files by default.
   * BUGFIX: respect UNDOTTED patterns when mkrc installs nested files (#241).
 

@@ -17,4 +17,5 @@ Ensure that hooks run when output of lsrc is non-empty
   > rcup
   > rcdn
   '*/.dotfiles/testrc' -> '*/.testrc' (glob)
+  removed '*/.testrc' (glob)
   example

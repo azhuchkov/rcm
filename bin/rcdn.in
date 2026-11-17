@@ -13,7 +13,12 @@ remove_link() {
   if [ "x$dest" = "x/" -o "x$dest" = "x$DEST_DIR" ]; then
     $VERBOSE "not a symlink, skipping: $original"
   elif [ -L "$dest" -o "x$sigil" = "xX" ]; then
-    rm_v -rf "$dest"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      rm_v -rf "$dest" || return $?
+      if [ "$VERBOSE" = : ]; then
+        $PRINT "removed '$dest'"
+      fi
+    fi
     rmdir -p "$(dirname "$original")" 2>/dev/null
   else
     remove_link "$(dirname "$dest")" "$original"
