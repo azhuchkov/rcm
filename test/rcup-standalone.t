@@ -72,3 +72,33 @@
     $LN -sf "$1" "$2"
   }
   handle_file_ln "*eggplant_firetruck/lampshade/bottle" "*.eggplant_firetruck/lampshade/bottle" (glob)
+
+Generation does not run hooks or create destination directories
+
+  $ mkdir -p .dotfiles/hooks .dotfiles/deep
+  > cat > .dotfiles/hooks/pre-up <<'EOF'
+  > #!/bin/sh
+  > echo hook-ran > "$HOME/hook-ran"
+  > exit 17
+  > EOF
+  > cat > .dotfiles/hooks/post-up <<'EOF'
+  > #!/bin/sh
+  > echo post-hook-ran > "$HOME/post-hook-ran"
+  > exit 18
+  > EOF
+  $ chmod +x .dotfiles/hooks/pre-up
+  $ chmod +x .dotfiles/hooks/post-up
+  $ touch .dotfiles/deep/file
+  $ rm -f hook-ran post-hook-ran
+  $ rm -rf .deep
+  $ rcup -g > generated
+  $ echo status: $?
+  status: 0
+  $ test ! -e hook-ran && echo hook-not-run
+  hook-not-run
+  $ test ! -e post-hook-ran && echo post-hook-not-run
+  post-hook-not-run
+  $ test ! -d .deep && echo destination-not-created
+  destination-not-created
+  $ sh generated
+  $ assert_linked "$HOME/.deep/file" "$HOME/.dotfiles/deep/file"

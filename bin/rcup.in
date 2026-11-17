@@ -322,11 +322,13 @@ run_lsrc() {
   lsrc "$@"
 }
 
-run_hooks pre up
-pre_up_ret=$?
+if [ "$GENERATE" -eq 0 ]; then
+  run_hooks pre up
+  pre_up_ret=$?
 
-if [ "$pre_up_ret" -ne 0 ]; then
-  exit "$pre_up_ret"
+  if [ "$pre_up_ret" -ne 0 ]; then
+    exit "$pre_up_ret"
+  fi
 fi
 
 check_requested_files rcup "$DOTFILES_DIRS" "$tags" "$REQUESTED_HOSTNAME" "$REQUESTED_FILES" || exit $?
@@ -345,7 +347,7 @@ for dest_and_src in $dests_and_srcs; do
   src="$2"
   sigil="$3"
 
-  if is_nested "$dest"; then
+  if [ "$GENERATE" -eq 0 ] && is_nested "$dest"; then
     handle_dir "$dest" || { operation_ret=$?; break; }
   fi
 
@@ -359,4 +361,6 @@ IFS="$saved_ifs"
 if [ "$operation_ret" -ne 0 ]; then
   exit "$operation_ret"
 fi
-run_hooks post up
+if [ "$GENERATE" -eq 0 ]; then
+  run_hooks post up
+fi
