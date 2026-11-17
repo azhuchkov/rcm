@@ -1,5 +1,6 @@
 rcm (@PACKAGE_VERSION@) unstable; urgency=low
 
+  * BUGFIX: rcdn handles -I, -k, and -s options correctly.
   * BUGFIX: mkrc rejects missing inputs and stops on failed operations.
   * BUGFIX: lsrc reports missing requested sources, matching rcup and rcdn.
   * BUGFIX: rcup and rcdn report missing requested source files and fail.
