@@ -2,6 +2,7 @@ rcm (@PACKAGE_VERSION@) unstable; urgency=low
 
   * BUGFIX: treat shell metacharacters in file operands literally.
   * BUGFIX: reject mkrc paths through symlinked directories with spaces.
+  * BUGFIX: rcup and rcdn return nonzero when an install or removal fails.
   * BUGFIX: rcdn handles -I, -k, and -s options correctly.
   * BUGFIX: stop on hook failures across multiple dotfiles directories.
   * BUGFIX: run hooks whose paths contain spaces or backslashes.

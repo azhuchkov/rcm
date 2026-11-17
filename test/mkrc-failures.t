@@ -88,3 +88,14 @@ Reject an existing repository directory symlink before moving an input
   [1]
   $ cat .link-config/file
   linked
+
+Failed rcup reinstall returns its failure status
+
+  $ echo reinstall > .reinstall
+  $ echo 'ln_v() { echo "link failed" >&2; return 7; }' > .rcrc
+  $ mkrc .reinstall
+  link failed
+  [7]
+  $ refute 'failed reinstall should leave a home link' -L .reinstall
+  $ cat .dotfiles/reinstall
+  reinstall

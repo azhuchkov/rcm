@@ -75,4 +75,5 @@ Failed removals do not produce change messages or remove parent directories
   $ echo 'rm_v() { echo "remove failed" >&2; return 1; }' >> .rcrc
   $ rcdn nested/failure
   remove failed
+  [1]
   $ assert_linked "$HOME/.nested/failure" "$HOME/.dotfiles/nested/failure"

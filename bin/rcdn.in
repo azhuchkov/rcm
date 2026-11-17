@@ -19,7 +19,7 @@ remove_link() {
         $PRINT "removed '$dest'"
       fi
     fi
-    rmdir -p "$(dirname "$original")" 2>/dev/null
+    rmdir -p "$(dirname "$original")" 2>/dev/null || :
   else
     remove_link "$(dirname "$dest")" "$original"
   fi
@@ -150,9 +150,10 @@ fi
 
 check_requested_files rcdn "${REQUESTED_DOTFILES_DIRS:-$DOTFILES_DIRS}" "$tags" "$REQUESTED_HOSTNAME" "$REQUESTED_FILES" || exit $?
 
-dests_and_srcs="$(run_lsrc)"
+dests_and_srcs="$(run_lsrc)" || exit $?
 
 saved_ifs="$IFS"
+operation_ret=0
 IFS='
 '
 for dest_and_src in $dests_and_srcs; do
@@ -162,8 +163,14 @@ for dest_and_src in $dests_and_srcs; do
   dest="$1"
   sigil="$3"
 
-  remove_link "$dest" "$dest" "$sigil"
+  remove_link "$dest" "$dest" "$sigil" || {
+    operation_ret=$?
+    break
+  }
 done
 
 IFS="$saved_ifs"
+if [ "$operation_ret" -ne 0 ]; then
+  exit "$operation_ret"
+fi
 run_hooks post down

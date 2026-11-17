@@ -87,7 +87,33 @@ Failed operations do not produce change messages
   $ touch .dotfiles/failure
   $ rcup failure
   link failed
+  [1]
   $ refute 'failed link should not exist' -e .failure
   $ rcup -C failure
   copy failed
+  [1]
   $ refute 'failed copy should not exist' -e .failure
+
+Installation failures return nonzero when a destination blocks a directory
+
+  $ mkdir -p .dotfiles/blocked
+  > touch .dotfiles/blocked/file
+  $ echo destination > .blocked
+  $ rcup blocked/file
+  mkdir: */.blocked: File exists (glob)
+  [1]
+  $ cat .blocked
+  destination
+
+Replacement failures leave the existing link untouched
+
+  $ cat > .rcrc <<'EOF'
+  > rm_v() { echo "remove failed" >&2; return 9; }
+  > EOF
+  $ touch .dotfiles/old
+  $ touch .dotfiles/remove-failure
+  $ ln -s "$HOME/.dotfiles/old" .remove-failure
+  $ rcup remove-failure
+  remove failed
+  [9]
+  $ assert_linked "$HOME/.remove-failure" "$HOME/.dotfiles/old"
