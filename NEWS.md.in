@@ -1,5 +1,10 @@
 rcm (@PACKAGE_VERSION@) unstable; urgency=low
 
+  * BUGFIX: mkrc rejects missing inputs and stops on failed operations.
+  * BUGFIX: lsrc reports missing requested sources, matching rcup and rcdn.
+  * BUGFIX: rcup and rcdn report missing requested source files and fail.
+  * Feature: rcdn reports removed files and symlinks by default.
+  * Feature: rcup reports installed and replaced files by default.
   * BUGFIX: respect UNDOTTED patterns when mkrc installs nested files (#241).
 
 rcm (1.3.6) unstable; urgency=low

@@ -106,6 +106,10 @@ while getopts :ChSsUuVvqot:d:B:kK opt; do
 done
 shift $(($OPTIND-1))
 
+if [ $# -eq 0 ] && [ "$version" -eq 0 ]; then
+  show_help 64
+fi
+
 handle_common_flags mkrc $version $verbosity
 HOSTNAME="$(determine_hostname "$hostname")"
 
@@ -118,10 +122,16 @@ if [ $always_copy -eq 1 ]; then
 fi
 
 files=""
+missing_files=0
 for i; do
   exit_if_dangerous "$i"
+  if [ ! -e "$i" ]; then
+    echo_stderr "mkrc: file not found: $i"
+    missing_files=1
+  fi
   files="$(printf '%s\n%s' "$files" "$i")"
 done
+[ "$missing_files" -eq 0 ] || exit 1
 
 for DOTFILES_DIR in "$OPT_DOTFILES_DIR" $DOTFILES_DIRS "$DEFAULT_DOTFILES_DIR"; do
   if [ -d "$DOTFILES_DIR" ]; then
@@ -167,9 +177,9 @@ for file in $files; do
 
   dotless="$(de_dot "$file")"
   dest="$(destination "$DOTFILES_DIR" "$dotless" $in_host "$tag")"
-  mkdir -p "$dest/$(dirname "$dotless")"
+  mkdir -p "$dest/$(dirname "$dotless")" || exit $?
   $VERBOSE "Moving..."
-  mv_v "$file" "$dest/$dotless"
+  mv_v "$file" "$dest/$dotless" || exit $?
   $VERBOSE "Linking..."
-  $INSTALL "$@" -d "$DOTFILES_DIR" -t "${tag:--}" $install_args "$dotless"
+  $INSTALL "$@" -d "$DOTFILES_DIR" -t "${tag:--}" $install_args "$dotless" || exit $?
 done

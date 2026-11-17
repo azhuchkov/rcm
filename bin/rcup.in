@@ -107,7 +107,11 @@ link_file() {
 
   action="$(link_or_copy "$sigil")"
   $DEBUG "$action $src $dest"
-  $action "$src" "$dest"
+  $action "$src" "$dest" || return $?
+
+  if [ "$GENERATE" -eq 0 ] && [ "$VERBOSE" = : ]; then
+    $PRINT "'$src' -> '$dest'"
+  fi
 }
 
 replace_file() {
@@ -251,6 +255,7 @@ handle_command_line() {
 
   handle_common_flags rcup $version $verbosity
   hostname="$(determine_hostname "$hostname")"
+  REQUESTED_HOSTNAME="$hostname"
 
   tags="${arg_tags:-$TAGS}"
   DOTFILES_DIRS="${dotfiles_dirs:-$DOTFILES_DIRS}"
@@ -259,6 +264,7 @@ handle_command_line() {
   for file; do
     files="$files $(encode "$file")"
   done
+  REQUESTED_FILES="$files"
 
   for tag in $tags; do
     LS_ARGS="$LS_ARGS -t \"$tag\""
@@ -301,6 +307,8 @@ pre_up_ret=$?
 if [ "$pre_up_ret" -ne 0 ]; then
   exit "$pre_up_ret"
 fi
+
+check_requested_files rcup "$DOTFILES_DIRS" "$tags" "$REQUESTED_HOSTNAME" "$REQUESTED_FILES" || exit $?
 
 dests_and_srcs="$(eval "lsrc $LS_ARGS")"
 

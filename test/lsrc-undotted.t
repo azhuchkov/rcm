@@ -29,5 +29,8 @@ Leading ./ components preserve top-level dotting in plain, tagged, and host path
   >   assert_linked "$HOME/$name/tool" "$(lsrc -t work -U "$name" "$name" | sed 's/^[^:]*://')"
   >   refute 'should not install outside HOME' -e "$HOME/../$name/tool"
   > done
+  '*/.dotfiles/plain-bin/tool' -> '*/plain-bin/tool' (glob)
+  '*/.dotfiles/tag-work/tag-bin/tool' -> '*/tag-bin/tool' (glob)
+  '*/.dotfiles/host-*/host-bin/tool' -> '*/host-bin/tool' (glob)
   $ lsrc -U plain-bin -u plain-bin ./plain-bin/tool
   /*/.plain-bin/tool:/*/.dotfiles/plain-bin/tool (glob)

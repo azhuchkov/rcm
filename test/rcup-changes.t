@@ -1,0 +1,93 @@
+  $ . "$TESTDIR/helper.sh"
+
+Report new symlinks, but stay silent when they are already correct
+
+  $ echo example > .dotfiles/example
+  $ rcup example
+  '*/.dotfiles/example' -> '*/.example' (glob)
+  $ assert_linked "$HOME/.example" "$HOME/.dotfiles/example"
+  $ rcup example
+
+Report copies installed with -C
+
+  $ echo copied > .dotfiles/copied
+  $ rcup -C copied
+  '*/.dotfiles/copied' -> '*/.copied' (glob)
+  $ refute 'should be a copy' -h .copied
+  $ cat .copied
+  copied
+
+-C replaces even identical copies
+
+  $ rcup -C copied
+  '*/.dotfiles/copied' -> '*/.copied' (glob)
+
+COPY_ALWAYS skips identical copies and reports updates
+
+  $ echo 'COPY_ALWAYS="copied"' > .rcrc
+  $ rcup copied
+  $ echo updated > .dotfiles/copied
+  $ rcup -f copied
+  '*/.dotfiles/copied' -> '*/.copied' (glob)
+  $ cat .copied
+  updated
+
+Report identical files that are replaced with symlinks
+
+  $ cp .dotfiles/example .identical
+  $ cp .dotfiles/example .dotfiles/identical
+  $ rcup identical
+  '*/.dotfiles/identical' -> '*/.identical' (glob)
+  $ assert_linked "$HOME/.identical" "$HOME/.dotfiles/identical"
+
+Do not report changes when an overwrite is declined
+
+  $ echo original > .conflict
+  $ echo replacement > .dotfiles/conflict
+  $ output=$(printf 'n\n' | rcup conflict)
+  $ printf '%s\n' "$output" | sed 's/ $//'
+  overwrite */.conflict? [ynaq] (glob)
+  $ cat .conflict
+  original
+
+Report confirmed overwrites
+
+  $ printf 'y\n' | rcup conflict
+  overwrite */.conflict? [ynaq] '*/.dotfiles/conflict' -> '*/.conflict' (glob)
+  $ assert_linked "$HOME/.conflict" "$HOME/.dotfiles/conflict"
+
+Quiet mode suppresses change messages without suppressing the change
+
+  $ touch '.dotfiles/quiet file'
+  $ rcup -q 'quiet file'
+  $ assert_linked "$HOME/.quiet file" "$HOME/.dotfiles/quiet file"
+
+Verbose mode prints each operation once
+
+  $ touch .dotfiles/verbose
+  $ rcup -v verbose
+  '*/.dotfiles/verbose' -> '*/.verbose' (glob)
+  $ rcup -v verbose
+  identical */.verbose (glob)
+
+Paths containing spaces are printed intact
+
+  $ mkdir '.dotfiles/sub dir'
+  $ touch '.dotfiles/sub dir/example'
+  $ rcup 'sub dir/example'
+  '*/.dotfiles/sub dir/example' -> '*/.sub dir/example' (glob)
+  $ assert_linked "$HOME/.sub dir/example" "$HOME/.dotfiles/sub dir/example"
+
+Failed operations do not produce change messages
+
+  $ cat > .rcrc <<'EOF'
+  > ln_v() { echo 'link failed' >&2; return 1; }
+  > cp_v() { echo 'copy failed' >&2; return 1; }
+  > EOF
+  $ touch .dotfiles/failure
+  $ rcup failure
+  link failed
+  $ refute 'failed link should not exist' -e .failure
+  $ rcup -C failure
+  copy failed
+  $ refute 'failed copy should not exist' -e .failure

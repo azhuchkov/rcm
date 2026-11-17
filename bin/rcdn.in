@@ -13,7 +13,12 @@ remove_link() {
   if [ "x$dest" = "x/" -o "x$dest" = "x$DEST_DIR" ]; then
     $VERBOSE "not a symlink, skipping: $original"
   elif [ -L "$dest" -o "x$sigil" = "xX" ]; then
-    rm_v -rf "$dest"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      rm_v -rf "$dest" || return $?
+      if [ "$VERBOSE" = : ]; then
+        $PRINT "removed '$dest'"
+      fi
+    fi
     rmdir -p "$(dirname "$original")" 2>/dev/null
   else
     remove_link "$(dirname "$dest")" "$original"
@@ -68,10 +73,16 @@ handle_command_line() {
 
   handle_common_flags rcdn $version $verbosity
   hostname="$(determine_hostname "$hostname")"
+  REQUESTED_HOSTNAME="$hostname"
 
   tags="${arg_tags:-$TAGS}"
   dotfiles_dirs="${dotfiles_dirs:-$DOTFILES_DIRS}"
-  files="$@"
+  REQUESTED_DOTFILES_DIRS="$dotfiles_dirs"
+  files=
+  for file; do
+    files="$files $(encode "$file")"
+  done
+  REQUESTED_FILES="$files"
   RUN_HOOKS="$run_hooks"
 
   for tag in "$tags"; do
@@ -115,6 +126,8 @@ pre_dn_ret=$?
 if [ "$pre_dn_ret" -ne 0 ]; then
   exit "$pre_dn_ret"
 fi
+
+check_requested_files rcdn "${REQUESTED_DOTFILES_DIRS:-$DOTFILES_DIRS}" "$tags" "$REQUESTED_HOSTNAME" "$REQUESTED_FILES" || exit $?
 
 dests_and_srcs="$(eval "lsrc $LS_ARGS")"
 

@@ -29,6 +29,7 @@ TESTS = \
 	test/mkrc-hostname.t \
 	test/mkrc-no-dotfiles-dir-found.t \
 	test/mkrc-no-symlinks.t \
+	test/mkrc-failures.t \
 	test/mkrc-one-dotfile-arg.t \
 	test/mkrc-simple-output.t \
 	test/mkrc-spaces.t \
@@ -42,12 +43,15 @@ TESTS = \
 	test/rcrc-lsrc-excludes.t \
 	test/rcrc.t \
 	test/rcup-link-files.t \
+	test/rcup-changes.t \
+	test/missing-files.t \
 	test/rcup-hostname.t \
 	test/rcup-standalone.t \
 	test/rcup-symlink-dirs.t \
 	test/rcup-symlink-existing.t \
 	test/rcup-usage.t \
 	test/rcdn-hooks.t \
+	test/rcdn-changes.t \
 	test/rcdn-hooks-failure.t \
 	test/rcdn-hooks-run-in-situ.t \
 	test/rcdn-hooks-run-in-order.t \
