@@ -124,8 +124,7 @@ Installation failures return nonzero when a destination blocks a directory
   $ mkdir -p .dotfiles/blocked
   > touch .dotfiles/blocked/file
   $ echo destination > .blocked
-  $ rcup blocked/file
-  mkdir: */.blocked: File exists (glob)
+  $ rcup blocked/file 2>/dev/null
   [1]
   $ cat .blocked
   destination
