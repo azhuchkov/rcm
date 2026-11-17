@@ -26,14 +26,31 @@ exit_if_dangerous() {
   if [ -L "$file" ]; then
       $ERROR 1 "'$file' is a symlink. Cannot process file."
   elif is_nested "$file"; then
-    # Remove DEST_DIR in case one folder of $HOME is a symlink
-    saved_ifs="$IFS"
-    IFS=/
-    set -- $(dirname "$file" | sed "s|$DEST_DIR/||")
-    IFS="$saved_ifs"
+    # Walk path components without word splitting, so directory names with
+    # spaces remain intact while checking for symlinks.
+    case "$file" in
+      "$DEST_DIR"/*)
+        built_dir="$DEST_DIR"
+        relative_dir=$(dirname "${file#"$DEST_DIR"/}")
+        ;;
+      /*)
+        built_dir=/
+        relative_dir=$(dirname "$file")
+        relative_dir=${relative_dir#/}
+        ;;
+      *)
+        built_dir="$PWD"
+        relative_dir=$(dirname "$file")
+        ;;
+    esac
 
-    built_dir="$DEST_DIR"
-    for dir in $@; do
+    while [ -n "$relative_dir" ] && [ "$relative_dir" != "." ]; do
+      dir=${relative_dir%%/*}
+      if [ "$dir" = "$relative_dir" ]; then
+        relative_dir=
+      else
+        relative_dir=${relative_dir#*/}
+      fi
       built_dir="$built_dir/$dir"
       if [ -L "$built_dir" ]; then
         $ERROR 1 "'$file' path contains a symlink ($dir). Cannot process file."
