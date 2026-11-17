@@ -141,8 +141,8 @@ run_hooks() {
         # running these hooks imply some level of trust; surely one doesn't clone somebody
         # else's dotfiles repository without reviewing the hooks before doing an `rcup`?
         find "$hook_file" -type f \( \( -user $LOGNAME -perm -100 \) -o -perm -001 \) \
-          | sort | while read file; do
-            sh -c 'cd -- "`dirname $1`" && ./"`basename $1`"' arg0 "$file"
+          | sort | while IFS= read -r file; do
+            sh -c 'cd -- "${1%/*}" && exec "./${1##*/}"' arg0 "$file"
             hook_ret=$?
 
             if [ "$hook_ret" -ne 0 ]; then
