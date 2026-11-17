@@ -145,6 +145,29 @@ if [ -z "$DOTFILES_DIR" ]; then
   $ERROR 1 "No dotfiles directories found in $OPT_DOTFILES_DIR${OPT_DOTFILES_DIR:+ }$DEFAULT_DOTFILES_DIR"
 fi
 
+check_destinations() {
+  saved_IFS="$IFS"
+  IFS='
+'
+  for file in $files; do
+    IFS="$saved_IFS"
+    case "$file" in
+      /*) : ;;
+      *) [ -e "$PWD/$file" ] && file="$PWD/$file" ;;
+    esac
+
+    dotless="$(de_dot "$file")"
+    dest="$(destination "$DOTFILES_DIR" "$dotless" $in_host "$tag")"
+    target="$dest/$dotless"
+    if [ -d "$target" ]; then
+      $ERROR 1 "mkrc: destination is an existing directory: $target"
+    fi
+  done
+  IFS="$saved_IFS"
+}
+
+check_destinations
+
 if [ $force_symlink -eq 1 ]; then
   for file in $files; do
     dedotted="$(de_dot "$file")"

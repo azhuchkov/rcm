@@ -57,3 +57,34 @@ Failed installation stops subsequent files and preserves the moved source
   $ cat .dotfiles/first .valid
   first
   valid
+
+Reject an existing repository directory before moving an imported directory
+
+  $ mkdir .dotfiles/config
+  > echo repository > .dotfiles/config/repository
+  $ mkdir .config
+  > echo imported > .config/imported
+  $ echo valid > .valid
+  $ mkrc .valid .config
+  mkrc: destination is an existing directory: */.dotfiles/config (glob)
+  [1]
+  $ cat .dotfiles/config/repository
+  repository
+  $ cat .config/imported
+  imported
+  $ cat .valid
+  valid
+  $ refute 'valid input should not be moved' -e .dotfiles/valid
+  $ refute 'should not nest the imported directory' -e .dotfiles/config/.config
+
+Reject an existing repository directory symlink before moving an input
+
+  $ mkdir .dotfiles/link-target
+  $ ln -s link-target .dotfiles/link-config
+  $ mkdir .link-config
+  > echo linked > .link-config/file
+  $ mkrc .link-config
+  mkrc: destination is an existing directory: */.dotfiles/link-config (glob)
+  [1]
+  $ cat .link-config/file
+  linked
