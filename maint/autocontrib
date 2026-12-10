@@ -36,7 +36,7 @@ class BlockTemplate():
             self.contribs.append({'name': item[0], 'email': item[1]})
 
     def load_shortlog(self):
-        self.shortlog = subprocess.check_output(['git', 'shortlog', '-es'], universal_newlines = True)
+        self.shortlog = subprocess.check_output(['git', 'shortlog', '-es', 'HEAD'], universal_newlines = True)
 
     def process_contribs(self, tpl_data):
         self.load_shortlog()
