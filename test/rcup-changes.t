@@ -144,6 +144,7 @@ Replacement failures leave the existing link untouched
 
 An existing directory conflicts with a regular file even when a child matches
 
+  $ rm .rcrc
   $ mkdir .profile
   $ echo settings > .dotfiles/profile
   $ cp .dotfiles/profile .profile/profile
@@ -159,8 +160,23 @@ A mapping that selects the source itself cannot replace or remove it
   $ rcup -K -d "$HOME" -U self self
   rcm: destination overlaps its source: */self (glob)
   [1]
-  $ COPY_ALWAYS=self rcdn -K -d "$HOME" -U self self
-  rcm: destination overlaps its source: */self (glob)
-  [1]
   $ test ! -L self && cat self
   settings
+  $ echo original > self-down
+  $ COPY_ALWAYS=self-down rcdn -K -d "$HOME" -U self-down self-down
+  rcm: destination overlaps its source: */self-down (glob)
+  [1]
+  $ test ! -L self-down && cat self-down
+  original
+
+Repeated installations of copied directories compare their full contents
+
+  $ mkdir -p .dotfiles/editor/templates
+  $ echo original > .dotfiles/editor/templates/main
+  $ COPY_ALWAYS=editor rcup -qS editor editor
+  $ test ! -L .editor && test -f .editor/templates/main
+  $ COPY_ALWAYS=editor rcup -S editor editor </dev/null
+  $ echo local > .editor/templates/main
+  $ printf 'n\n' | COPY_ALWAYS=editor rcup -S editor editor > prompt
+  $ grep overwrite prompt >/dev/null && cat .editor/templates/main
+  local
