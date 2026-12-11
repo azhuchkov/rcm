@@ -39,6 +39,9 @@ source to which dotfiles created using
 are installed. The default value is
 .Pa ~/.dotfiles
 .
+If this variable is exported, hooks see command-line
+.Fl d
+overrides as a space-separated list of the original directory arguments.
 .It Va EXCLUDES
 a space-separated list of exclude patterns. Exclude patterns are
 explained in detail in

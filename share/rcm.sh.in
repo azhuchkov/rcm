@@ -305,6 +305,11 @@ source_directories() {
 
 prepare_sources() {
   if [ "$RUN_HOOKS" = 1 ]; then
+    if [ -n "$SOURCE_DIR_PATTERNS" ]; then
+      # Hooks historically inherit the CLI patterns if DOTFILES_DIRS was
+      # exported. Assignment preserves its export status.
+      DOTFILES_DIRS=$(decode "${SOURCE_DIR_PATTERNS# }") || return $?
+    fi
     SOURCE_DIRS=$(source_directories "$SOURCE_DIR_PATTERNS" "$DOTFILES_DIRS") || return $?
     run_hooks pre "$1" || return $?
   fi

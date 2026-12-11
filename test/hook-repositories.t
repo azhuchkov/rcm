@@ -56,3 +56,24 @@ Empty -d uses the same fallback repository for listing, hooks and file operation
   other post-down
   $ lsrc -d '' -d .dotfiles -d '' default
   */.default:*/.dotfiles/default (glob)
+
+Hooks inherit CLI patterns when DOTFILES_DIRS is exported
+
+  $ rm .rcrc
+  $ mkdir -p 'space repo/hooks' choice-a
+  $ touch choice-a/item
+  $ for hook in pre-up post-up pre-down post-down; do
+  >   printf '%s\n' 'printf "%s\n" "${DOTFILES_DIRS-unset}"' > "space repo/hooks/$hook"
+  >   chmod +x "space repo/hooks/$hook"
+  > done
+  $ DOTFILES_DIRS=other rcup -q -d 'space repo' -d 'choice-*' item
+  space repo choice-*
+  space repo choice-*
+  $ test -L .item
+  $ DOTFILES_DIRS=other rcdn -q -d 'space repo' -d 'choice-*' item
+  space repo choice-*
+  space repo choice-*
+  $ test ! -L .item
+  $ (unset DOTFILES_DIRS; rcup -q -d 'space repo' -d 'choice-*' item)
+  unset
+  unset
