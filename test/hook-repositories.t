@@ -77,3 +77,25 @@ Hooks inherit CLI patterns when DOTFILES_DIRS is exported
   $ (unset DOTFILES_DIRS; rcup -q -d 'space repo' -d 'choice-*' item)
   unset
   unset
+
+Hook environment overrides leave listing and file exclusions intact
+
+  $ export DOTFILES_DIRS=other
+  $ echo 'if [ "$DOTFILES_DIRS" = other ]; then EXCLUDES=excluded; fi' > .rcrc
+  $ mkdir -p chosen/hooks && touch chosen/excluded chosen/included
+  $ for hook in pre-up post-up pre-down post-down; do
+  >   printf '%s\n' 'test "$DOTFILES_DIRS" = chosen' > "chosen/hooks/$hook"
+  >   chmod +x "chosen/hooks/$hook"
+  > done
+  $ lsrc -d chosen excluded included
+  */.included:*/chosen/included (glob)
+  $ for mode in -K -k; do
+  >   rcup -q "$mode" -d chosen excluded included || exit 1
+  >   test ! -L .excluded && test ! -e .excluded || echo "$mode installed excluded"
+  >   test "$(readlink .included)" = "$HOME/chosen/included" || exit 1
+  >   ln -sf "$HOME/chosen/excluded" .excluded || exit 1
+  >   rcdn -q "$mode" -d chosen excluded included || exit 1
+  >   test "$(readlink .excluded)" = "$HOME/chosen/excluded" || echo "$mode removed excluded"
+  >   test ! -L .included || exit 1
+  >   rm -f .excluded
+  > done

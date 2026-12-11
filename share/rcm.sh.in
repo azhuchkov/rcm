@@ -177,14 +177,19 @@ determine_hostname() {
   fi
 }
 
-run_hooks() {
+run_hooks() (
   $DEBUG "run_hooks $1 $2"
-  $DEBUG "  with DOTFILES_DIRS: $DOTFILES_DIRS"
   local when="$1"
   local direction="$2"
   local dotfiles_dir hook_file hook_files sorted_hook_files file hook_ret
 
   if [ $RUN_HOOKS -eq 1 ]; then
+    if [ -n "$SOURCE_DIR_PATTERNS" ]; then
+      # This subshell preserves the variable's export status for hooks and
+      # leaves the caller's environment intact when lsrc sources rcrc.
+      DOTFILES_DIRS=$(decode "${SOURCE_DIR_PATTERNS# }") || return $?
+    fi
+    $DEBUG "  with DOTFILES_DIRS: $DOTFILES_DIRS"
     local saved_ifs="$IFS"
     IFS="$rcm_newline"
     set -f
@@ -239,7 +244,7 @@ HOOK_FILES
       fi
     done
   fi
-}
+)
 
 # FILES is kept as a space-separated shell value, so spaces in operands are
 # encoded with a control character while they are forwarded between commands.
@@ -305,11 +310,6 @@ source_directories() {
 
 prepare_sources() {
   if [ "$RUN_HOOKS" = 1 ]; then
-    if [ -n "$SOURCE_DIR_PATTERNS" ]; then
-      # Hooks historically inherit the CLI patterns if DOTFILES_DIRS was
-      # exported. Assignment preserves its export status.
-      DOTFILES_DIRS=$(decode "${SOURCE_DIR_PATTERNS# }") || return $?
-    fi
     SOURCE_DIRS=$(source_directories "$SOURCE_DIR_PATTERNS" "$DOTFILES_DIRS") || return $?
     run_hooks pre "$1" || return $?
   fi
