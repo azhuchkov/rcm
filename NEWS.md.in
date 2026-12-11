@@ -17,6 +17,31 @@ rcm (@PACKAGE_VERSION@) unstable; urgency=low
   * BUGFIX: respect UNDOTTED patterns when mkrc installs nested files (#241).
   * BUGFIX: COPY_ALWAYS replaces existing symlinks with copies.
   * BUGFIX: rcdn runs hooks from explicitly selected dotfiles directories.
+  * BUGFIX: preserve literal paths after glob expansion, including paths with
+    spaces or shell metacharacters, and keep `.` and `..` out of glob matches.
+    Reject file operands containing `..` components and paths containing
+    colon, newline, tab, or BEL.
+  * BUGFIX: lsrc -F applies COPY_ALWAYS patterns to nested paths.
+  * BUGFIX: rcup and rcdn propagate hook discovery errors and use the same
+    repository selection for file operations and post-hooks, including
+    repositories created by pre-hooks.
+  * BUGFIX: rcup and its standalone installers refuse to write through
+    symlinked destination parents or replace entries that overlap their source.
+    Standalone installers preserve literal filenames and honor -C.
+  * BUGFIX: rcdn removes a symlinked ancestor without touching its target,
+    protects overlapping sources and the destination root, and preserves
+    directories that have replaced copied files. Whole-directory COPY_ALWAYS
+    entries are still removed recursively, including replacement directories.
+  * BUGFIX: mkrc checks all import paths before moving files. It rejects paths
+    outside the destination home, symlinked parents, reserved repository paths,
+    and destination collisions, including case aliases on case-insensitive
+    filesystems. Reinstallation selects the imported name literally.
+  * BUGFIX: rcup skips unchanged whole-directory copies with -C or COPY_ALWAYS.
+    It compares nested symlinks by their literal targets, including dangling
+    links, and uses one recursive diff for trees of regular files and
+    directories when supported.
+  * Document the trust assumptions and filesystem limits for local dotfile
+    operations and standalone installers in THREAT_MODEL.md.
 
 rcm (1.3.6) unstable; urgency=low
 
