@@ -31,17 +31,6 @@ print_rm_v() {
   :
 }
 
-link_or_copy() {
-  $DEBUG "link_or_copy $1"
-  local sigil="$1"
-
-  if [ "x$sigil" = "xX" ]; then
-    echo "$CP"
-  else
-    echo "$LN"
-  fi
-}
-
 print_generated_preface() {
   local generated_dest_dir
 
@@ -133,13 +122,12 @@ RUNTIME
 link_file() {
   local src="$1"
   local dest="$2"
-  local sigil="$3"
+  local action="$3"
 
   if [ -h "$dest" ]; then
     $RM -f "$dest" || return $?
   fi
 
-  action="$(link_or_copy "$sigil")"
   $DEBUG "$action $src $dest"
   $action "$src" "$dest" || return $?
 
@@ -151,13 +139,13 @@ link_file() {
 replace_file() {
   local src="$1"
   local dest="$2"
-  local sigil="$3"
+  local action="$3"
 
-  $DEBUG replace_file "$1" "$2" $3
+  $DEBUG replace_file "$src" "$dest" "$action"
 
   reject_source_overlap "$src" "$dest" || return $?
   $RM -rf "$dest" || return $?
-  link_file "$src" "$dest" "$sigil"
+  link_file "$src" "$dest" "$action"
 }
 
 same_copy_entry() {
@@ -192,7 +180,7 @@ same_copy_entry() {
 is_identical() {
   # Directory equality can skip a whole-tree copy. Only a regular-file
   # comparison may authorize silently replacing a real entry with a link.
-  if [ "$3" = X ] && [ -d "$1" ] && [ -d "$2" ]; then
+  if [ "$3" = "$CP" ] && [ -d "$1" ] && [ -d "$2" ]; then
     (
       set +f
       LC_ALL=C
@@ -229,36 +217,42 @@ handle_file() {
   local src="$2"
   local dest="$3"
   local sigil="$4"
+  local action="$LN"
+  if [ "$sigil" = X ]; then action="$CP"; fi
 
   $DEBUG "handle_file $1 $2 $3 $4"
 
   if [ "$generate" -ne 1 -a -e "$dest" ]; then
-    if is_linked "$src" "$dest" || is_identical "$src" "$dest" "$sigil"; then
-      if [ -h "$dest" ] && { [ "x$sigil" = "xX" ] || [ "$LN" = "$CP" ]; }; then
+    if is_linked "$src" "$dest" || is_identical "$src" "$dest" "$action"; then
+      if [ "$action" = "$CP" ] && [ -h "$dest" ]; then
         $VERBOSE "replacing copied symlink $dest"
-        replace_file "$src" "$dest" "$sigil"
-      elif [ "x$sigil" != "xX" ] && ! is_linked "$src" "$dest"; then
+        replace_file "$src" "$dest" "$action"
+      elif [ "$action" = "$CP" ] && [ "$sigil" = '@' ]; then
+        # An explicit -C refreshes individual files even when their bytes match.
+        $VERBOSE "refreshing copied file $dest"
+        replace_file "$src" "$dest" "$action"
+      elif [ "$action" != "$CP" ] && ! is_linked "$src" "$dest"; then
         $VERBOSE "replacing identical but unlinked $dest"
-        replace_file "$src" "$dest" "$sigil"
+        replace_file "$src" "$dest" "$action"
       else
         $VERBOSE "identical $dest"
       fi
     elif [ $REPLACE_ALL -eq 1 ]; then
-      replace_file "$src" "$dest" "$sigil"
+      replace_file "$src" "$dest" "$action"
     else
       $PROMPT "overwrite ${dest}? [ynaq]"
       read overwrite
       case "$overwrite" in
         a) REPLACE_ALL=1
-           replace_file "$src" "$dest" "$sigil"
+           replace_file "$src" "$dest" "$action"
            ;;
-        y) replace_file "$src" "$dest" "$sigil" ;;
+        y) replace_file "$src" "$dest" "$action" ;;
         q) exit 1 ;;
         *) $VERBOSE "skipping $dest" ;;
       esac
     fi
   else
-    link_file "$src" "$dest" "$sigil"
+    link_file "$src" "$dest" "$action"
   fi
 }
 

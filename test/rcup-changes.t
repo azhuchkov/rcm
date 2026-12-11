@@ -220,3 +220,21 @@ Whole-directory copies preserve link targets and entry types, including hidden e
   $ mkdir .bundle/..extra
   $ copy_bundle -qf
   $ test ! -e .bundle/..extra
+
+-C uses the whole-directory copy policy for both comparison and replacement
+
+  $ mkdir .dotfiles/cli-editor
+  $ echo original > .dotfiles/cli-editor/settings
+  $ cp .dotfiles/cli-editor/settings .dotfiles/cli-editor/other
+  $ ln -s settings .dotfiles/cli-editor/current
+  $ rcup -qKS cli-editor cli-editor
+  $ test -L .cli-editor
+  $ rcup -qKCS cli-editor cli-editor
+  $ test -d .cli-editor && test ! -L .cli-editor
+  $ ln .cli-editor/settings copy-witness
+  $ rcup -KCS cli-editor cli-editor </dev/null
+  $ test .cli-editor/settings -ef copy-witness
+  $ rm .dotfiles/cli-editor/current && ln -s other .dotfiles/cli-editor/current
+  $ rcup -qKfCS cli-editor cli-editor
+  $ readlink .cli-editor/current
+  other
