@@ -64,7 +64,9 @@ validate_component() {
 
 validate_relative_path() {
   validate_manifest_path "$1"
-  case "/$1/" in
+  local path="$1"
+  while [ -n "$path" ] && [ "${path%/}" != "$path" ]; do path=${path%/}; done
+  case "/$path/" in
     *'/../'*|//*|*/./) $ERROR 1 "rcm: expected a relative file within the selected directory" ;;
   esac
 }
@@ -339,10 +341,28 @@ requested_file_exists() {
       set -- $pattern
     fi
     for file; do
+      glob_matched_navigation "$file" "$pattern" && continue
       [ -e "$file" ] && exit 0
     done
     exit 1
   )
+}
+
+# Some shells include . and .. when a pattern component starts with a dot.
+# Preserve literal ./ components while excluding navigation supplied by globbing.
+glob_matched_navigation() {
+  case "/$1/" in
+    */../*) return 0 ;;
+    */./*) ;;
+    *) return 1 ;;
+  esac
+  local path="$1/" pattern="$2/"
+  while [ -n "$path" ]; do
+    if [ "${path%%/*}" = . ] && [ "${pattern%%/*}" != . ]; then return 0; fi
+    path=${path#*/}
+    pattern=${pattern#*/}
+  done
+  return 1
 }
 
 check_requested_files() {

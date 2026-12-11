@@ -349,6 +349,7 @@ show_source() {
       IFS="$saved_ifs"
     fi
     for file; do
+      glob_matched_navigation "$file" "$pattern" && continue
       validate_relative_path "$file"
       while [ -n "$file" ] && [ "${file%/}" != "$file" ]; do
         file="${file%/}"

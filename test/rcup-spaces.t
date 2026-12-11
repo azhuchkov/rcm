@@ -29,7 +29,11 @@ Shell metacharacters cannot create files through operand evaluation
 
 Operands containing the forwarding delimiter are rejected
 
+  $ echo settings > '.dotfiles/unsafe name'
   $ rcup -q "$(printf 'unsafe\007name')" >/dev/null 2>err || echo rejected
   rejected
   $ cat err
   rcm: unsupported delimiter in pathname
+  $ test ! -e '.unsafe name' && test ! -L '.unsafe name'
+  $ cat '.dotfiles/unsafe name'
+  settings

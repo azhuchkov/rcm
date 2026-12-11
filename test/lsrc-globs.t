@@ -41,6 +41,27 @@ Directory cycles stop enumeration
 
 Explicit operands stay relative to the selected source
 
-  $ lsrc ../outside
+  $ echo private > outside
+  $ lsrc ../outside > listing
   rcm: expected a relative file within the selected directory
+  [1]
+  $ test ! -s listing && cat outside
+  private
+
+Hidden-file patterns select real entries and ignore directory navigation entries
+
+  $ mkdir -p plain/nested
+  $ touch plain/.one plain/nested/.two
+  $ lsrc -d plain '.*' 'nested/.*' | sed "s|$HOME|HOME|g"
+  HOME/..one:HOME/plain/.one
+  HOME/.nested/.two:HOME/plain/nested/.two
+  $ lsrc -d plain .
+  rcm: expected a relative file within the selected directory
+  [1]
+
+A match reachable only through a navigation entry is still missing
+
+  $ touch parent-only
+  $ lsrc -d plain '.*/parent-only'
+  lsrc: file not found in dotfiles directories: .*/parent-only
   [1]
