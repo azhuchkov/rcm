@@ -35,7 +35,11 @@ is, that directory is removed. If a rc file is not a symlink but is
 listed in
 .Va COPY_ALWAYS
 the file is removed. If a copied regular file has been replaced with a real
-directory, removal stops and leaves that directory intact. Empty parent
+directory, removal stops and leaves that directory intact.
+When the current source is also a directory selected for copying as a whole,
+removal recursively deletes the destination directory and its contents,
+even if a different directory has replaced the installed copy.
+Empty parent
 directories are pruned only below the destination root.
 .Pp
 The

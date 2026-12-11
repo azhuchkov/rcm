@@ -61,6 +61,8 @@ The listing format reserves colon and newline. The operand transport also
 reserves tab and BEL. There is no installed-file ownership
 database. A later removal uses the current sources and configuration, so
 changes to either may change the set of destinations selected for removal.
+If the current source is a whole-directory copy under `COPY_ALWAYS`, removal
+also deletes any replacement directory and its contents at that destination.
 
 The checks are per operation and per source/destination pair. Keep managed
 destinations separate from repositories and their aliases. rcm does not build

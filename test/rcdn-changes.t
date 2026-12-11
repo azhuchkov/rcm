@@ -104,3 +104,11 @@ Cleanup stops at an empty destination root
   $ HOME="$PWD/isolated" rcup -qK -d "$PWD/.dotfiles" subdir/item
   $ HOME="$PWD/isolated" rcdn -qK -d "$PWD/.dotfiles" subdir/item
   $ test -d isolated && test ! -e isolated/.subdir
+
+A replacement directory is removed when its source is selected as a whole copy
+
+  $ mkdir -p .dotfiles/package .package/local
+  $ touch .package/local/notes
+  $ COPY_ALWAYS=package rcdn -S package package
+  removed '*/.package' (glob)
+  $ test ! -e .package && test -d .dotfiles/package
