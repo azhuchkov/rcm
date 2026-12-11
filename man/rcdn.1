@@ -34,7 +34,9 @@ modifies this. If a rc file is not a symlink but an ancestor directory
 is, that directory is removed. If a rc file is not a symlink but is
 listed in
 .Va COPY_ALWAYS
-the file is removed.
+the file is removed. If a copied regular file has been replaced with a real
+directory, removal stops and leaves that directory intact. Empty parent
+directories are pruned only below the destination root.
 .Pp
 The
 .Nm

@@ -22,3 +22,25 @@ Pattern matching leaves directory traversal globbing enabled
 
   $ lsrc -U 'folder*' | sed "s|$HOME|HOME|g"
   HOME/folder[1]/subfolder/file:HOME/.dotfiles/folder[1]/subfolder/file
+
+An unrepresentable source name fails the whole installation plan
+
+  $ touch .dotfiles/valid '.dotfiles/with:colon'
+  $ rcup -Kq
+  rcm: unsupported delimiter in pathname
+  [1]
+  $ test ! -e .valid
+
+Directory cycles stop enumeration
+
+  $ mkdir -p .other/tree
+  $ ln -s . .other/tree/loop
+  $ lsrc -d .other
+  lsrc: directory cycle at */tree/loop (glob)
+  [1]
+
+Explicit operands stay relative to the selected source
+
+  $ lsrc ../outside
+  rcm: expected a relative file within the selected directory
+  [1]

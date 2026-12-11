@@ -156,7 +156,9 @@ flag causes files to be installed as copies instead of symlinks. The
 .Va COPY_ALWAYS
 option in
 .Xr rcrc 5
-can be used to list files that must only be copied. Copied files are not
+can be used to list files that must only be copied. Installation stops if a directory below the destination root is a symlink
+and an entry would be written through it.
+Copied files are not
 updated in your dotfiles directory.
 .Pp
 Three meta files are supported: host-specific files, tagged files,

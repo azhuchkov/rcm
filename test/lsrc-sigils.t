@@ -23,3 +23,10 @@ Should print $ for directory links
   /*/.copy:/*/.dotfiles/copy:X (glob)
   /*/.example:/*/.dotfiles/example:@ (glob)
   /*/.folder:/*/.dotfiles/folder:$ (glob)
+
+COPY_ALWAYS patterns match nested paths consistently from a source subdirectory
+
+  $ mkdir -p .dotfiles/nested
+  $ touch .dotfiles/nested/settings.conf
+  $ COPY_ALWAYS='*.conf' lsrc -F nested
+  /*/.nested/settings.conf:/*/.dotfiles/nested/settings.conf:X (glob)

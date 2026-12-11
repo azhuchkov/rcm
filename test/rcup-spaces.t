@@ -26,3 +26,10 @@ Shell metacharacters cannot create files through operand evaluation
   $ assert_linked "$HOME/.unsafe;>pwned" "$HOME/.dotfiles/unsafe;>pwned"
   $ rcdn -q 'unsafe;>pwned'
   $ refute 'rcdn must not evaluate redirections in filenames' -e pwned
+
+Operands containing the forwarding delimiter are rejected
+
+  $ rcup -q "$(printf 'unsafe\007name')" >/dev/null 2>err || echo rejected
+  rejected
+  $ cat err
+  rcm: unsupported delimiter in pathname

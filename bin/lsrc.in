@@ -3,35 +3,22 @@
 : ${RCM_LIB:=$(dirname "$0")/../share/rcm}
 . "$RCM_LIB/rcm.sh"
 
-pushdir() {
-  DIR_STACK="$DIR_STACK:$PWD/$1"
-  $DEBUG "cd'ing to $1 from $PWD with stack $DIR_STACK"
-  cd -- "$1"
-}
-
-popdir() {
-  current="$(echo "$DIR_STACK" | sed -e 's/.*://g')"
-  prior="$(echo "$DIR_STACK" | sed -e "s|:$current$||" | sed -e 's/.*://g')"
-  DIR_STACK="$(echo "$DIR_STACK" | sed -e 's/:[^:]*$//')"
-  $DEBUG "cd'ing to $prior from $PWD with stack $DIR_STACK"
-  cd -- "$prior"
-}
-
 build_path() {
   local dest="$1"
   local file="$2"
   local dotted=$3
 
   if [ $dotted -eq 1 ]; then
-    echo "$dest/$file"
+    print_line "$dest/$file"
   else
-    echo "$dest/.$file"
+    print_line "$dest/.$file"
   fi
 }
 
 file_join() {
   local result=
 
+  local file
   for file; do
     if [ "x$file" != "x." ]; then
       if [ "x$result" = "x" ]; then
@@ -42,7 +29,7 @@ file_join() {
     fi
   done
 
-  echo "$result"
+  print_line "$result"
 }
 
 show_dir() {
@@ -61,13 +48,23 @@ show_dir() {
 
   $VERBOSE "recurring on $dest_path"
 
-  pushdir "$dir"
+  local previous_dir="$PWD"
+  local f next_dir physical_dir
+  local ancestors="$ancestors"
+  cd -- "./$dir" || exit 1
+  [ -r . ] || $ERROR 1 "lsrc: cannot enumerate $PWD"
+  physical_dir=$(pwd -P) || exit 1
+  validate_manifest_path "$physical_dir"
+  case "$ancestors" in
+    *":$physical_dir:"*) $ERROR 1 "lsrc: directory cycle at $dotfiles_dir/$dotfiles_subdir/$dir" ;;
+  esac
+  ancestors="$ancestors$physical_dir:"
+  next_dir="$(file_join "$dotfiles_subdir" "$dir")"
   for f in *; do
     $DEBUG "handling the file $f"
-    next_dir="$(file_join "$dotfiles_subdir" "$dir")"
     handle_file "$f" "$dest_path" "$dotfiles_dir" "$next_dir" 1 "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"
   done
-  popdir
+  cd -- "$previous_dir" || exit 1
 }
 
 sigil_for() {
@@ -76,6 +73,7 @@ sigil_for() {
   local copy_always=0
   local symlink_dirs=0
 
+  set -f
   for copy_file in $COPY_ALWAYS; do
     $DEBUG "copy_file: $copy_file"
     $DEBUG "file: $file"
@@ -142,10 +140,18 @@ handle_file() {
 
   $DEBUG "handle_file $1 $2 $3 $4 $5 $6 $7 $8" "$9"
 
+  validate_relative_path "$file"
   if [ ! -e "$file" ]; then
     $VERBOSE "skipping non-existent file $file"
   elif is_excluded "$dotfiles_subdir/$file" "$exclude_file_globs" "$include_file_globs"; then
     $VERBOSE "skipping excluded file $file"
+  elif [ -d "$file" ] && [ "$dotfiles_subdir" = . ] && [ "${RCM_LITERAL_FILES:-0}" = 1 ] &&
+       [ "${RCM_IMPORT_SYMLINK:-50}" != 50 ]; then
+    if [ "$RCM_IMPORT_SYMLINK" = 1 ]; then
+      show_file "$file" "$dest_dir" "$dotfiles_dir" . "$dotted" '*'
+    else
+      show_dir "$file" "$dest_dir" "$dotfiles_dir" . "$dotted" "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"
+    fi
   elif [ -d "$file" ] && is_excluded "$dotfiles_subdir/$file" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"; then
     show_file "$file" "$dest_dir" "$dotfiles_dir" "$dotfiles_subdir" $dotted "$symlink_dirs_file_globs"
   elif [ -d "$file" ]; then
@@ -153,13 +159,6 @@ handle_file() {
   else
     show_file "$file" "$dest_dir" "$dotfiles_dir" "$dotfiles_subdir" $dotted
   fi
-}
-
-is_metafile() {
-  host_portion="$(echo "$1" | sed -e 's/host-.*/host-/')"
-  tag_portion="$(echo "$1" | sed -e 's/tag-.*/tag-/')"
-
-  [ "x$host_portion" = 'xhost-' -o "x$tag_portion" = 'xtag-' -o "x$1" = "xhooks" ]
 }
 
 dotfiles_dir_excludes() {
@@ -171,20 +170,19 @@ dotfiles_dir_excludes() {
 
   set -o noglob
   for exclude in $excludes; do
-    if echo "$exclude" | grep ':' >/dev/null; then
-      dotfiles_dir_pat="$(echo "$exclude" | sed 's/:.*//')"
-      file_glob="$(echo "$exclude" | sed 's/.*://')"
-
-      if [ "x$dotfiles_dir_pat" != "x*" ] && is_relative "$dotfiles_dir_pat"; then
-        dotfiles_dir_pat="$PWD/$dotfiles_dir_pat"
-      fi
-
-      if [ "x$dotfiles_dir_pat" = "x*" -o "x$dotfiles_dir_pat" = "x$dotfiles_dir" ]; then
-        echo "$file_glob"
-      fi
-    else
-      echo "$exclude"
-    fi
+    case "$exclude" in
+      *:*)
+        dotfiles_dir_pat=${exclude%%:*}
+        file_glob=${exclude##*:}
+        if [ "$dotfiles_dir_pat" != '*' ] && is_relative "$dotfiles_dir_pat"; then
+          dotfiles_dir_pat="$PWD/$dotfiles_dir_pat"
+        fi
+        if [ "$dotfiles_dir_pat" = '*' ] || [ "$dotfiles_dir_pat" = "$dotfiles_dir" ]; then
+          print_line "$file_glob"
+        fi
+        ;;
+      *) print_line "$exclude" ;;
+    esac
   done
   set +o noglob
 }
@@ -193,7 +191,7 @@ is_excluded() {
   local file="$1"
   local exclude_file_globs="$2"
   local include_file_globs="$3"
-  local base_file="$(basename "$file")"
+  local base_file="${file##*/}"
 
   $DEBUG "is_excluded $file $exclude_file_globs $include_file_globs"
 
@@ -285,7 +283,10 @@ handle_command_line() {
       t) arg_tags="$(append_variable "$arg_tags" "$OPTARG")" ;;
       v) verbosity=$(($verbosity + 1));;
       q) verbosity=$(($verbosity - 1));;
-      d) dotfiles_dirs="$(append_variable "$dotfiles_dirs" "$OPTARG")" ;;
+      d)
+        validate_manifest_path "$OPTARG"
+        dotfiles_dirs="$dotfiles_dirs $(encode "$OPTARG")"
+        ;;
       V) version=1;;
       x) excludes="$(append_variable "$excludes" "$OPTARG")" ;;
       S) symlink_dirs="$(append_variable "$symlink_dirs" "$OPTARG")" ;;
@@ -302,7 +303,7 @@ handle_command_line() {
   HOSTNAME="$(determine_hostname "$hostname")"
   SHOW_SIGILS=$show_sigils
   TAGS="${arg_tags:-$TAGS}"
-  DOTFILES_DIRS="${dotfiles_dirs:-$DOTFILES_DIRS}"
+  SOURCE_DIRS="$(source_directories "$dotfiles_dirs" "$DOTFILES_DIRS")" || exit $?
   EXCLUDES="${excludes:-$EXCLUDES}"
   INCLUDES="${includes:-$INCLUDES}"
   SYMLINK_DIRS="${symlink_dirs:-$SYMLINK_DIRS}"
@@ -311,18 +312,67 @@ handle_command_line() {
   NEVER_UNDOTTED="${never_undotted:-$NEVER_UNDOTTED}"
   FILES=
   for file; do
-    FILES="$FILES $(encode "$file")"
+    validate_relative_path "$file"
+    encoded_file="$(encode "$file")" || exit $?
+    FILES="$FILES $encoded_file"
   done
 
   $DEBUG "TAGS: $TAGS"
   $DEBUG "DOTFILES_DIRS: $DOTFILES_DIRS"
 }
 
+show_source() {
+  local source_dir="$1"
+  local plain="$2"
+  local escaped_file file dotted ancestors
+  cd -- "$source_dir" || exit 1
+  ancestors=$(pwd -P) || exit 1
+  validate_manifest_path "$ancestors"
+  ancestors=":$ancestors:"
+  # Split the encoded argument list once. Expand each decoded pattern only
+  # in this source, with word splitting disabled so matches stay intact.
+  set -f
+  set -- $FILES
+  set +f
+  if [ "$#" -eq 0 ]; then
+    [ -r . ] || $ERROR 1 "lsrc: cannot enumerate $PWD"
+    set -- '*'
+  fi
+  local pattern saved_ifs="$IFS"
+  for escaped_file; do
+    pattern="$(decode "$escaped_file")"
+    if [ "${RCM_LITERAL_FILES:-0}" -eq 1 ]; then
+      set -- "$pattern"
+    else
+      IFS=
+      set -- $pattern
+      IFS="$saved_ifs"
+    fi
+    for file; do
+      validate_relative_path "$file"
+      while [ -n "$file" ] && [ "${file%/}" != "$file" ]; do
+        file="${file%/}"
+      done
+      while [ "${file#./}" != "$file" ]; do
+        file="${file#./}"
+      done
+      if [ "$plain" = 1 ] && is_metafile "$file"; then
+        continue
+      fi
+      dotted=0
+      if is_excluded "${file%%/*}" "$undotted_file_globs" "$never_undotted_file_globs"; then
+        dotted=1
+      fi
+      handle_file "$file" "$DEST_DIR" "$source_dir" . "$dotted" "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"
+    done
+  done
+}
+
 DEST_STACK=
 
 handle_command_line "$@"
 
-: ${DOTFILES_DIRS:=$DOTFILES_DIRS $DEFAULT_DOTFILES_DIR}
+
 $DEBUG "DOTFILES_DIRS: $DOTFILES_DIRS"
 
 : ${COPY_ALWAYS:=""}
@@ -340,19 +390,27 @@ $DEBUG "UNDOTTED: $UNDOTTED"
 : ${NEVER_UNDOTTED:=""}
 $DEBUG "NEVER_UNDOTTED: $NEVER_UNDOTTED"
 
+validate_component "$HOSTNAME"
 relative_root_dir="$PWD"
 
-check_requested_files lsrc "$DOTFILES_DIRS" "$TAGS" "$HOSTNAME" "$FILES" || exit $?
+check_requested_files lsrc "$SOURCE_DIRS" "$TAGS" "$HOSTNAME" "$FILES" || exit $?
 
-for DOTFILES_DIR in $DOTFILES_DIRS; do
-  cd -- "$relative_root_dir"
+saved_ifs="$IFS"
+IFS="$rcm_newline"
+set -f
+set -- $SOURCE_DIRS
+set +f
+IFS="$saved_ifs"
+for DOTFILES_DIR; do
+  cd -- "$relative_root_dir" || exit 1
 
-  DOTFILES_DIR="$(eval echo "$DOTFILES_DIR")"
+  validate_manifest_path "$DOTFILES_DIR"
 
-  if is_relative $DOTFILES_DIR; then
+  if is_relative "$DOTFILES_DIR"; then
     DOTFILES_DIR="$PWD/$DOTFILES_DIR"
   fi
 
+  validate_manifest_path "$DOTFILES_DIR"
   if [ ! -d "$DOTFILES_DIR" ]; then
     $VERBOSE "skipping non-existent directory: $DOTFILES_DIR"
     continue
@@ -370,65 +428,18 @@ for DOTFILES_DIR in $DOTFILES_DIRS; do
   never_undotted_file_globs="$(dotfiles_dir_excludes "$DOTFILES_DIR" "$NEVER_UNDOTTED")"
   $DEBUG "never_undotted_file_globs: $never_undotted_file_globs"
 
-  cd -- "$DOTFILES_DIR"
-  DIR_STACK=":$DOTFILES_DIR"
-
   host_files="$DOTFILES_DIR/host-$HOSTNAME"
   if [ -d "$host_files" ]; then
-    pushdir "$(basename "$host_files")"
-    for escaped_file in ${FILES:-*}; do
-      file="$(decode "$escaped_file")"
-      while [ "${file#./}" != "$file" ]; do
-        file="${file#./}"
-      done
-      dotted=0
-      if is_excluded "${file%%/*}" "$undotted_file_globs" "$never_undotted_file_globs"; then
-        dotted=1
-      fi
-
-      handle_file "$file" "$DEST_DIR" "$host_files" . "$dotted" "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"
-    done
-    popdir
+    show_source "$host_files" 0
   fi
-
-  cd -- "$DOTFILES_DIR"
-
-  for tag in $TAGS; do
-    if [ -d "tag-$tag" ]; then
-      pushdir "$(basename "tag-$tag")"
-      for escaped_file in ${FILES:-*}; do
-        file="$(decode "$escaped_file")"
-        while [ "${file#./}" != "$file" ]; do
-          file="${file#./}"
-        done
-        $DEBUG "TAG: $tag, exclude_file_globs: $exclude_file_globs"
-        dotted=0
-        if is_excluded "${file%%/*}" "$undotted_file_globs" "$never_undotted_file_globs"; then
-          dotted=1
-        fi
-        handle_file "$file" "$DEST_DIR" "$DOTFILES_DIR/tag-$tag" . "$dotted" "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"
-      done
-      popdir
+  set -f
+  set -- $TAGS
+  set +f
+  for tag; do
+    validate_component "$tag"
+    if [ -d "$DOTFILES_DIR/tag-$tag" ]; then
+      show_source "$DOTFILES_DIR/tag-$tag" 0
     fi
   done
-
-  cd -- "$DOTFILES_DIR"
-
-  for escaped_file in ${FILES:-*}; do
-    file="$(decode "$escaped_file")"
-    while [ "${file#./}" != "$file" ]; do
-      file="${file#./}"
-    done
-    dotted=0
-    if is_metafile "$file"; then
-      continue
-    fi
-
-    # Only the top-level component receives a dot, even for explicit nested paths.
-    if is_excluded "${file%%/*}" "$undotted_file_globs" "$never_undotted_file_globs"; then
-      dotted=1
-    fi
-
-    handle_file "$file" "$DEST_DIR" "$DOTFILES_DIR" . "$dotted" "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"
-  done
+  show_source "$DOTFILES_DIR" 1
 done

@@ -4,7 +4,7 @@ VERSION="@PACKAGE_VERSION@"
 
 DEBUG=:
 DEST_DIR="$HOME"
-PRINT=echo
+PRINT=print_line
 PROMPT=echo_n
 ERROR=echo_error
 VERBOSE=:
@@ -39,6 +39,36 @@ mv_v() {
 
 unset CDPATH
 
+print_line() {
+  printf '%s\n' "$*"
+}
+
+# lsrc uses colon-separated fields and newline-separated records. Operand
+# lists also reserve tab and BEL. Check before splitting or serializing.
+rcm_newline='
+'
+DELIMITER=$(printf '\007')
+validate_manifest_path() {
+  case "$1" in
+    *:*|*'
+'*|*'	'*|*"$DELIMITER"*) $ERROR 1 "rcm: unsupported delimiter in pathname" ;;
+  esac
+}
+
+validate_component() {
+  validate_manifest_path "$1"
+  case "$1" in
+    */*) $ERROR 1 "rcm: expected a single path component" ;;
+  esac
+}
+
+validate_relative_path() {
+  validate_manifest_path "$1"
+  case "/$1/" in
+    *'/../'*|//*|*/./) $ERROR 1 "rcm: expected a relative file within the selected directory" ;;
+  esac
+}
+
 echo_n() {
   printf "%s " "$*"
 }
@@ -46,21 +76,39 @@ echo_n() {
 echo_error() {
   local exit_status=$1
   shift
-  echo "$*" >&2
+  printf '%s\n' "$*" >&2
   exit $exit_status
 }
 
 echo_stderr() {
-  echo "$*" >&2
+  printf '%s\n' "$*" >&2
 }
 
-is_relative() {
-  echo "$1" | grep -v '^/' >/dev/null
+is_metafile() {
+  case "${1%%/*}" in
+    host-*|tag-*|hooks) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 is_nested() {
   echo "$1" | sed "s|$DEST_DIR/||" | grep '/' >/dev/null
 }
+
+de_dot() {
+  $DEBUG "de_dot $1"
+  $DEBUG "  with DEST_DIR: $DEST_DIR"
+  echo "$1" | sed -e "s|$DEST_DIR/||" | sed -e 's/^\.//'
+}
+
+is_relative() {
+  case "$1" in
+    /*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+. "$RCM_LIB/paths.sh"
 
 version() {
   cat << EOV
@@ -81,20 +129,27 @@ handle_common_flags() {
   if [ $version -eq 1 ]; then
     version "$prog_name"
     exit 0
-  elif [ $verbosity -ge 2 ]; then
+  fi
+
+  case "$DEST_DIR" in
+    /*) validate_manifest_path "$DEST_DIR" ;;
+    *) $ERROR 1 "rcm: destination root must be an absolute path" ;;
+  esac
+
+  if [ $verbosity -ge 2 ]; then
     DEBUG=echo_stderr
     VERBOSE=echo
-    PRINT=echo
+    PRINT=print_line
     INSTALL="$INSTALL -vv"
   elif [ $verbosity -eq 1 ]; then
     DEBUG=:
     VERBOSE=echo
-    PRINT=echo
+    PRINT=print_line
     INSTALL="$INSTALL -v"
   elif [ $verbosity -eq 0 ]; then
     DEBUG=:
     VERBOSE=:
-    PRINT=echo
+    PRINT=print_line
   else
     DEBUG=:
     VERBOSE=:
@@ -107,9 +162,9 @@ determine_hostname() {
   local name="$1"
 
   if [ -n "$name" ]; then
-    echo "$name"
+    print_line "$name"
   elif [ -n "$HOSTNAME" ]; then
-    echo "$HOSTNAME"
+    print_line "$HOSTNAME"
   else
     echo "$(hostname | sed -e 's/\..*//')"
   fi
@@ -120,36 +175,58 @@ run_hooks() {
   $DEBUG "  with DOTFILES_DIRS: $DOTFILES_DIRS"
   local when="$1"
   local direction="$2"
-  local hook_file
-  local find_opts=
+  local dotfiles_dir hook_file hook_files sorted_hook_files file hook_ret
 
   if [ $RUN_HOOKS -eq 1 ]; then
-    for dotfiles_dir in $DOTFILES_DIRS; do
-      dotfiles_dir=$(eval echo "$dotfiles_dir")
-
+    local saved_ifs="$IFS"
+    IFS="$rcm_newline"
+    set -f
+    set -- $SOURCE_DIRS
+    set +f
+    IFS="$saved_ifs"
+    for dotfiles_dir; do
+      case "$dotfiles_dir" in
+        -*) dotfiles_dir="./$dotfiles_dir" ;;
+      esac
       hook_file="$dotfiles_dir/hooks/$when-$direction"
 
       if [ -e "$hook_file" ]; then
         $VERBOSE "running $when-$direction hooks for $dotfiles_dir"
 
-        if [ x$DEBUG != x: ]; then
-          find_opts=-print
-        fi
+        # Keep the documented lexical order while retaining find's status.
+        # Hook paths are newline-delimited here, so reject an unrepresentable
+        # name in the same find invocation before its output is captured.
+        hook_files="$(find "$hook_file" -type f \( \( -user "$LOGNAME" -perm -100 \) -o -perm -001 \) \
+          -exec sh -c '
+            for file do
+              case "$file" in
+                *"
+"*) exit 1 ;;
+              esac
+            done
+            printf "%s\\n" "$@"
+          ' rcm-hook {} +)" || {
+          echo_stderr "$when-$direction hook path contains a newline or cannot be enumerated: $hook_file"
+          return 1
+        }
 
-        # Emulate the non-POSIX-compliant `-execdir` action with `-exec` and a shell one-liner.
-        # The former is however a bit better when it comes to security. On the other hand
-        # running these hooks imply some level of trust; surely one doesn't clone somebody
-        # else's dotfiles repository without reviewing the hooks before doing an `rcup`?
-        find "$hook_file" -type f \( \( -user $LOGNAME -perm -100 \) -o -perm -001 \) \
-          | sort | while IFS= read -r file; do
-            sh -c 'cd -- "${1%/*}" && exec "./${1##*/}"' arg0 "$file"
-            hook_ret=$?
+        sorted_hook_files="$(printf '%s\n' "$hook_files" | sort)" || {
+          echo "$when-$direction hook sorting failed: $hook_file" >&2
+          return 1
+        }
 
-            if [ "$hook_ret" -ne 0 ]; then
-              echo "$when-$direction hook $file exited non-zero ($hook_ret)" >&2
-              exit $hook_ret # NB. this only exits the while-read; caller must still check and exit
-            fi
-          done || return $?
+        while IFS= read -r file; do
+          [ -n "$file" ] || continue
+          sh -c 'unset RCM_LITERAL_FILES RCM_IMPORT_SYMLINK; cd -- "${1%/*}" && exec "./${1##*/}"' rcm-hook "$file" </dev/null
+          hook_ret=$?
+
+          if [ "$hook_ret" -ne 0 ]; then
+            echo "$when-$direction hook $file exited non-zero ($hook_ret)" >&2
+            return "$hook_ret"
+          fi
+        done <<HOOK_FILES
+$sorted_hook_files
+HOOK_FILES
       else
         $DEBUG "no $when-$direction hook present for $dotfiles_dir, skipping"
       fi
@@ -157,41 +234,98 @@ run_hooks() {
   fi
 }
 
-de_dot() {
-  $DEBUG "de_dot $1"
-  $DEBUG "  with DEST_DIR: $DEST_DIR"
-  echo "$1" | sed -e "s|$DEST_DIR/||" | sed -e 's/^\.//'
-}
-
-DELIMITER="\a"
-
+# FILES is kept as a space-separated shell value, so spaces in operands are
+# encoded with a control character while they are forwarded between commands.
 encode() {
   local file="$1"
 
-  echo "$file" | tr " " "$DELIMITER"
+  printf '%s\n' "$file" | tr ' ' "$DELIMITER"
 }
 
 decode() {
   local file="$1"
 
-  echo "$file" | tr "$DELIMITER" " "
+  printf '%s\n' "$file" | tr "$DELIMITER" ' '
 }
 
 append_variable() {
   if [ -z "$1" ]; then
-    echo "$2"
+    print_line "$2"
   else
-    echo "$1 $2"
+    print_line "$1 $2"
   fi
 }
+
+# CLI directory arguments are individually encoded. rcrc directory settings
+# use shell word lists. Expand each directory pattern once, in the caller's
+# directory, and delimit resolved names with newlines for all consumers.
+source_directories() {
+  local cli="$1" configured="$2" pattern dir
+  set -f
+  if [ -n "$cli" ]; then
+    set -- $cli
+  elif [ -n "$configured" ]; then
+    set -- $configured
+  else
+    validate_manifest_path "$DEFAULT_DOTFILES_DIR"
+    print_line "$DEFAULT_DOTFILES_DIR"
+    return
+  fi
+
+  for pattern; do
+    if [ -n "$cli" ]; then
+      pattern=$(decode "$pattern")
+      if [ "${RCM_LITERAL_FILES:-0}" = 1 ]; then
+        print_line "$pattern"
+        continue
+      fi
+    fi
+    validate_manifest_path "$pattern"
+    IFS=
+    set +f
+    case "$pattern" in
+      '~') set -- "$HOME" ;;
+      '~/'*) pattern=${pattern#\~/}; set -- "$HOME"/$pattern ;;
+      *) set -- $pattern ;;
+    esac
+    for dir; do
+      validate_manifest_path "$dir"
+      print_line "$dir"
+    done
+  done
+}
+
+# The pattern options are word lists interpreted by lsrc. Directory and
+# file arguments retain their individual boundaries, including leading '-'.
+run_lsrc() (
+  set -f
+  set -- -F -B "$LSRC_HOSTNAME" -t "$LSRC_TAGS" \
+    -x "$LSRC_EXCLUDES" -I "$LSRC_INCLUDES" \
+    -S "$LSRC_SYMLINK_DIRS" -s "$LSRC_NEVER_SYMLINK_DIRS" \
+    -U "$LSRC_UNDOTTED" -u "$LSRC_NEVER_UNDOTTED"
+  for dir in $LSRC_DOTFILES_DIRS; do
+    set -- "$@" -d "$(decode "$dir")"
+  done
+  set -- "$@" --
+  for file in $LSRC_FILES; do
+    set -- "$@" "$(decode "$file")"
+  done
+  exec lsrc "$@"
+)
 
 requested_file_exists() {
   (
     cd -- "$1" 2>/dev/null || exit 1
-    # lsrc expands encoded operands in each source directory before decoding.
-    set +f
-    for file in $2; do
-      [ -e "$(decode "$file")" ] && exit 0
+    pattern=$(decode "$2")
+    if [ "${RCM_LITERAL_FILES:-0}" -eq 1 ]; then
+      set -- "$pattern"
+    else
+      set +f
+      IFS=
+      set -- $pattern
+    fi
+    for file; do
+      [ -e "$file" ] && exit 0
     done
     exit 1
   )
@@ -203,6 +337,7 @@ check_requested_files() {
   local tags="$3"
   local hostname="$4"
   local files="$5"
+  local saved_ifs="$IFS"
   local escaped_file file dotfiles_dir tag found
   local result=0
   local shell_options="$-"
@@ -213,12 +348,10 @@ check_requested_files() {
   for escaped_file in $files; do
     file="$(decode "$escaped_file")"
     found=0
-    # Match lsrc's directory expansion without expanding the operand list.
-    set +f
-    for dotfiles_dir in $dotfiles_dirs; do
-      set +f
-      dotfiles_dir=$(eval echo "$dotfiles_dir")
-      set -f
+    IFS="$rcm_newline"
+    set -- $dotfiles_dirs
+    IFS="$saved_ifs"
+    for dotfiles_dir; do
       if requested_file_exists "$dotfiles_dir" "$escaped_file" ||
          requested_file_exists "$dotfiles_dir/host-$hostname" "$escaped_file"; then
         found=1
@@ -232,7 +365,6 @@ check_requested_files() {
       done
       [ "$found" -eq 1 ] && break
     done
-    set -f
     if [ "$found" -eq 0 ]; then
       echo_stderr "$command: file not found in dotfiles directories: $file"
       result=1

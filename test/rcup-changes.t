@@ -141,3 +141,26 @@ Replacement failures leave the existing link untouched
   remove failed
   [9]
   $ assert_linked "$HOME/.remove-failure" "$HOME/.dotfiles/old"
+
+An existing directory conflicts with a regular file even when a child matches
+
+  $ mkdir .profile
+  $ echo settings > .dotfiles/profile
+  $ cp .dotfiles/profile .profile/profile
+  $ echo private > .profile/local
+  $ printf 'n\n' | rcup profile > prompt
+  $ grep 'overwrite' prompt >/dev/null
+  $ cat .profile/local
+  private
+
+A mapping that selects the source itself cannot replace or remove it
+
+  $ echo settings > self
+  $ rcup -K -d "$HOME" -U self self
+  rcm: destination overlaps its source: */self (glob)
+  [1]
+  $ COPY_ALWAYS=self rcdn -K -d "$HOME" -U self self
+  rcm: destination overlaps its source: */self (glob)
+  [1]
+  $ test ! -L self && cat self
+  settings

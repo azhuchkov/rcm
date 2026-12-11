@@ -35,3 +35,16 @@ Post-up failures also propagate across dotfiles directories
   post-up hook .dotfiles/hooks/post-up/00-test.sh exited non-zero (7)
   [7]
   $ assert_linked "$HOME/.example" "$HOME/.dotfiles/example"
+
+Hook discovery rejects names that cannot be represented as records
+
+  $ rm -rf .dotfiles/hooks
+  > mkdir -p .dotfiles/hooks/pre-up
+  > newline=$(printf '\nx')
+  > newline=${newline%x}
+  > hook_name=".dotfiles/hooks/pre-up/bad${newline}name"
+  > printf '#!/bin/sh\necho unexpected\n' > "$hook_name"
+  > chmod +x "$hook_name"
+  $ rcup -q
+  pre-up hook path contains a newline or cannot be enumerated: */.dotfiles/hooks/pre-up (glob)
+  [1]

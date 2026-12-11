@@ -77,3 +77,30 @@ Failed removals do not produce change messages or remove parent directories
   remove failed
   [1]
   $ assert_linked "$HOME/.nested/failure" "$HOME/.dotfiles/nested/failure"
+
+Remove the outermost link without touching children in its target
+
+  $ rm .rcrc
+  $ mkdir -p .dotfiles/editor real
+  $ touch .dotfiles/editor/settings real/settings
+  $ ln -s real .editor
+  $ COPY_ALWAYS='editor/settings' rcdn -K editor
+  removed '*/.editor' (glob)
+  $ test ! -L .editor && test -f real/settings
+
+A copied regular file that became a directory requires manual resolution
+
+  $ mkdir .copied
+  $ touch .copied/notes
+  $ COPY_ALWAYS=copied rcdn -K copied
+  rcdn: expected a copied file, found a directory: */.copied (glob)
+  [1]
+  $ test -f .copied/notes
+
+Cleanup stops at an empty destination root
+
+  $ mkdir -p isolated .dotfiles/subdir
+  $ touch .dotfiles/subdir/item
+  $ HOME="$PWD/isolated" rcup -qK -d "$PWD/.dotfiles" subdir/item
+  $ HOME="$PWD/isolated" rcdn -qK -d "$PWD/.dotfiles" subdir/item
+  $ test -d isolated && test ! -e isolated/.subdir

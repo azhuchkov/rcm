@@ -1,12 +1,12 @@
 AUTOMAKE_OPTIONS = foreign
-EXTRA_DIST = LICENSE README.md NEWS.md
+EXTRA_DIST = LICENSE README.md NEWS.md THREAT_MODEL.md
 
 dist_bin_SCRIPTS = bin/lsrc bin/mkrc bin/rcup bin/rcdn
 
 # When changing this you must also change maint/release.in .
 dist_man_MANS = man/lsrc.1 man/mkrc.1 man/rcdn.1 man/rcup.1 man/rcrc.5 man/rcm.7
 
-dist_pkgdata_DATA = share/rcm.sh
+dist_pkgdata_DATA = share/rcm.sh share/paths.sh
 
 TESTS = \
 	test/lsrc-dotfiles-dirs.t \

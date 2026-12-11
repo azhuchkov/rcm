@@ -23,6 +23,10 @@ dotfiles directories and the destinations in your home directory.
 If an explicitly requested source cannot be found in any selected dotfiles,
 host, or tag directory, an error is printed to stderr and the command
 exits nonzero without printing a listing.
+File operands are relative to the selected source directories.
+Parent-directory components are rejected.
+Pathnames containing colon, newline, tab, or BEL cannot be represented
+by the listing or operand formats and cause an error.
 .
 See
 .Xr rcup 1 ,

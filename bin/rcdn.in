@@ -5,23 +5,42 @@
 
 remove_link() {
   local dest="$1"
-  local original="$2"
-  local sigil="$3"
+  local sigil="$2"
+  local src="$3"
+  local symlink_parent parent
+  local remove_flags=-rf
 
-  $DEBUG "remove_link $1 $2 $3"
+  $DEBUG "remove_link $1 $2"
 
-  if [ "x$dest" = "x/" -o "x$dest" = "x$DEST_DIR" ]; then
-    $VERBOSE "not a symlink, skipping: $original"
-  elif [ -L "$dest" -o "x$sigil" = "xX" ]; then
-    if [ -e "$dest" ] || [ -L "$dest" ]; then
-      rm_v -rf "$dest" || return $?
-      if [ "$VERBOSE" = : ]; then
-        $PRINT "removed '$dest'"
-      fi
+  case "$dest" in
+    "$DEST_DIR"|/)
+      $VERBOSE "not a symlink, skipping: $dest"
+      return 0
+      ;;
+  esac
+
+  symlink_parent="$(destination_symlink_parent "$dest")"
+  dest="${symlink_parent:-$dest}"
+  if [ -n "$symlink_parent" ] || [ -L "$dest" ]; then
+    remove_flags=-f
+  elif [ "$sigil" = X ] && [ -d "$dest" ] && [ ! -d "$src" ]; then
+    echo_stderr "rcdn: expected a copied file, found a directory: $dest"
+    return 1
+  elif [ "$sigil" != X ]; then
+    $VERBOSE "not a symlink, skipping: $dest"
+    return 0
+  fi
+
+  if [ -L "$dest" ] || [ -e "$dest" ]; then
+    reject_source_overlap "$src" "$dest" || return $?
+    rm_v "$remove_flags" "$dest" || return $?
+    if [ "$VERBOSE" = : ]; then
+      $PRINT "removed '$dest'"
     fi
-    rmdir -p "$(dirname "$original")" 2>/dev/null || :
-  else
-    remove_link "$(dirname "$dest")" "$original"
+    parent="${dest%/*}"
+    while [ "$parent" != "$DEST_DIR" ] && rmdir "$parent" 2>/dev/null; do
+      parent="${parent%/*}"
+    done
   fi
 }
 
@@ -63,7 +82,10 @@ handle_command_line() {
       u) never_undotted="$(append_variable "$never_undotted" "$OPTARG")";;
       v) verbosity=$(($verbosity + 1));;
       q) verbosity=$(($verbosity - 1));;
-      d) dotfiles_dirs="$(append_variable "$dotfiles_dirs" "$OPTARG")" ;;
+      d)
+        validate_manifest_path "$OPTARG"
+        dotfiles_dirs="$dotfiles_dirs $(encode "$OPTARG")"
+        ;;
       V) version=1 ;;
       x) excludes="$(append_variable "$excludes" "$OPTARG")" ;;
       ?) show_help 64 ;;
@@ -76,11 +98,12 @@ handle_command_line() {
   REQUESTED_HOSTNAME="$hostname"
 
   tags="${arg_tags:-$TAGS}"
-  dotfiles_dirs="${dotfiles_dirs:-$DOTFILES_DIRS}"
-  REQUESTED_DOTFILES_DIRS="$dotfiles_dirs"
+  SOURCE_DIRS="$(source_directories "$dotfiles_dirs" "$DOTFILES_DIRS")" || exit $?
   files=
   for file; do
-    files="$files $(encode "$file")"
+    validate_relative_path "$file"
+    encoded_file="$(encode "$file")" || exit $?
+    files="$files $encoded_file"
   done
   REQUESTED_FILES="$files"
   RUN_HOOKS="$run_hooks"
@@ -98,51 +121,6 @@ handle_command_line() {
 }
 
 handle_command_line "$@"
-: ${DOTFILES_DIRS:=$DOTFILES_DIRS $DEFAULT_DOTFILES_DIR}
-if [ -n "$REQUESTED_DOTFILES_DIRS" ]; then
-  DOTFILES_DIRS="$REQUESTED_DOTFILES_DIRS"
-fi
-
-run_lsrc() {
-  local shell_options="$-"
-
-  # Build positional arguments instead of evaluating a command string. This
-  # keeps shell metacharacters in literal filenames from becoming syntax.
-  set -f
-  set -- -F
-  for tag in "$LSRC_TAGS"; do
-    set -- "$@" -t "$tag"
-  done
-  for dotfiles_dir in "$LSRC_DOTFILES_DIRS"; do
-    set -- "$@" -d "$dotfiles_dir"
-  done
-  for exclude in "$LSRC_EXCLUDES"; do
-    set -- "$@" -x "$exclude"
-  done
-  for include in "$LSRC_INCLUDES"; do
-    set -- "$@" -I "$include"
-  done
-  for symlink_dir in "$LSRC_SYMLINK_DIRS"; do
-    set -- "$@" -S "$symlink_dir"
-  done
-  for never_symlink_dir in "$LSRC_NEVER_SYMLINK_DIRS"; do
-    set -- "$@" -s "$never_symlink_dir"
-  done
-  for undot in "$LSRC_UNDOTTED"; do
-    set -- "$@" -U "$undot"
-  done
-  for never_undot in "$LSRC_NEVER_UNDOTTED"; do
-    set -- "$@" -u "$never_undot"
-  done
-  set -- "$@" -B "$LSRC_HOSTNAME"
-  set -- "$@" $LSRC_FILES
-
-  case "$shell_options" in
-    *f*) ;;
-    *) set +f ;;
-  esac
-  lsrc "$@"
-}
 
 run_hooks pre down
 pre_dn_ret=$?
@@ -151,7 +129,7 @@ if [ "$pre_dn_ret" -ne 0 ]; then
   exit "$pre_dn_ret"
 fi
 
-check_requested_files rcdn "${REQUESTED_DOTFILES_DIRS:-$DOTFILES_DIRS}" "$tags" "$REQUESTED_HOSTNAME" "$REQUESTED_FILES" || exit $?
+check_requested_files rcdn "$SOURCE_DIRS" "$tags" "$REQUESTED_HOSTNAME" "$REQUESTED_FILES" || exit $?
 
 dests_and_srcs="$(run_lsrc)" || exit $?
 
@@ -159,19 +137,22 @@ saved_ifs="$IFS"
 operation_ret=0
 IFS='
 '
+# Split records on newlines only. Manifest fields are literal pathnames.
+set -f
 for dest_and_src in $dests_and_srcs; do
-  IFS=:
-  set -- $dest_and_src
+  dest="${dest_and_src%%:*}"
+  src="${dest_and_src#*:}"
+  src="${src%:*}"
+  sigil="${dest_and_src##*:}"
   IFS="$saved_ifs"
-  dest="$1"
-  sigil="$3"
 
-  remove_link "$dest" "$dest" "$sigil" || {
+  remove_link "$dest" "$sigil" "$src" || {
     operation_ret=$?
     break
   }
 done
 
+set +f
 IFS="$saved_ifs"
 if [ "$operation_ret" -ne 0 ]; then
   exit "$operation_ret"

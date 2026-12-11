@@ -34,9 +34,7 @@ refute() {
 }
 
 resolved_path() {
-  local original_path="$1"
-  perl -e \
-    "use Cwd realpath; print realpath(\"$original_path\") . \"\\n\";" 
+  perl -MCwd=realpath -e 'print realpath($ARGV[0]), "\n"' -- "$1"
 }
 
 assert_linked() {
