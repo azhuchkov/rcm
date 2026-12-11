@@ -126,6 +126,8 @@ Programs
 Support
 -------
 
+See the [threat model](THREAT_MODEL.md) for trusted inputs and filesystem guarantees.
+
 Pull requests welcome; see `CONTRIBUTING.md`.
 
 License
