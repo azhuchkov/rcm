@@ -302,7 +302,6 @@ handle_command_line() {
   REQUESTED_HOSTNAME="$hostname"
 
   tags="${arg_tags:-$TAGS}"
-  SOURCE_DIRS="$(source_directories "$dotfiles_dirs" "$DOTFILES_DIRS")" || exit $?
   RUN_HOOKS=$run_hooks
   files=
   for file; do
@@ -313,7 +312,7 @@ handle_command_line() {
   REQUESTED_FILES="$files"
 
   LSRC_TAGS="$tags"
-  LSRC_DOTFILES_DIRS="$dotfiles_dirs"
+  SOURCE_DIR_PATTERNS="$dotfiles_dirs"
   LSRC_EXCLUDES="$excludes"
   LSRC_INCLUDES="$includes"
   LSRC_SYMLINK_DIRS="$symlink_dirs"
@@ -326,14 +325,8 @@ handle_command_line() {
 
 handle_command_line "$@"
 
-if [ "$GENERATE" -eq 0 ]; then
-  run_hooks pre up
-  pre_up_ret=$?
-
-  if [ "$pre_up_ret" -ne 0 ]; then
-    exit "$pre_up_ret"
-  fi
-fi
+if [ "$GENERATE" = 1 ]; then RUN_HOOKS=0; fi
+prepare_sources up || exit $?
 
 check_requested_files rcup "$SOURCE_DIRS" "$tags" "$REQUESTED_HOSTNAME" "$REQUESTED_FILES" || exit $?
 

@@ -98,7 +98,6 @@ handle_command_line() {
   REQUESTED_HOSTNAME="$hostname"
 
   tags="${arg_tags:-$TAGS}"
-  SOURCE_DIRS="$(source_directories "$dotfiles_dirs" "$DOTFILES_DIRS")" || exit $?
   files=
   for file; do
     validate_relative_path "$file"
@@ -109,7 +108,7 @@ handle_command_line() {
   RUN_HOOKS="$run_hooks"
 
   LSRC_TAGS="$tags"
-  LSRC_DOTFILES_DIRS="$dotfiles_dirs"
+  SOURCE_DIR_PATTERNS="$dotfiles_dirs"
   LSRC_EXCLUDES="$excludes"
   LSRC_INCLUDES="$includes"
   LSRC_SYMLINK_DIRS="$symlink_dirs"
@@ -122,12 +121,7 @@ handle_command_line() {
 
 handle_command_line "$@"
 
-run_hooks pre down
-pre_dn_ret=$?
-
-if [ "$pre_dn_ret" -ne 0 ]; then
-  exit "$pre_dn_ret"
-fi
+prepare_sources down || exit $?
 
 check_requested_files rcdn "$SOURCE_DIRS" "$tags" "$REQUESTED_HOSTNAME" "$REQUESTED_FILES" || exit $?
 

@@ -276,7 +276,7 @@ source_directories() {
   for pattern; do
     if [ -n "$cli" ]; then
       pattern=$(decode "$pattern")
-      if [ "${RCM_LITERAL_FILES:-0}" = 1 ]; then
+      if [ "${RCM_LITERAL_FILES:-0}" = 1 ] || [ "${RCM_LITERAL_DIRS:-0}" = 1 ]; then
         print_line "$pattern"
         continue
       fi
@@ -296,6 +296,16 @@ source_directories() {
   done
 }
 
+prepare_sources() {
+  if [ "$RUN_HOOKS" = 1 ]; then
+    SOURCE_DIRS=$(source_directories "$SOURCE_DIR_PATTERNS" "$DOTFILES_DIRS") || return $?
+    run_hooks pre "$1" || return $?
+  fi
+  # Pre-hooks may create or remove repositories. Keep this selection for
+  # validation, listing and post-hooks even when a root contains glob syntax.
+  SOURCE_DIRS=$(source_directories "$SOURCE_DIR_PATTERNS" "$DOTFILES_DIRS")
+}
+
 # The pattern options are word lists interpreted by lsrc. Directory and
 # file arguments retain their individual boundaries, including leading '-'.
 run_lsrc() (
@@ -304,14 +314,17 @@ run_lsrc() (
     -x "$LSRC_EXCLUDES" -I "$LSRC_INCLUDES" \
     -S "$LSRC_SYMLINK_DIRS" -s "$LSRC_NEVER_SYMLINK_DIRS" \
     -U "$LSRC_UNDOTTED" -u "$LSRC_NEVER_UNDOTTED"
-  for dir in $LSRC_DOTFILES_DIRS; do
-    set -- "$@" -d "$(decode "$dir")"
+  saved_ifs="$IFS"
+  IFS="$rcm_newline"
+  for dir in $SOURCE_DIRS; do
+    set -- "$@" -d "$dir"
   done
+  IFS="$saved_ifs"
   set -- "$@" --
   for file in $LSRC_FILES; do
     set -- "$@" "$(decode "$file")"
   done
-  exec lsrc "$@"
+  RCM_LITERAL_DIRS=1 exec lsrc "$@"
 )
 
 requested_file_exists() {
