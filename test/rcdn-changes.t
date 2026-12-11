@@ -78,15 +78,21 @@ Failed removals do not produce change messages or remove parent directories
   [1]
   $ assert_linked "$HOME/.nested/failure" "$HOME/.dotfiles/nested/failure"
 
-Remove the outermost link without touching children in its target
+Selecting a descendant preserves an unmanaged parent link and its contents
 
   $ rm .rcrc
   $ mkdir -p .dotfiles/editor real
   $ touch .dotfiles/editor/settings real/settings
   $ ln -s real .editor
-  $ COPY_ALWAYS='editor/settings' rcdn -K editor
-  removed '*/.editor' (glob)
-  $ test ! -L .editor && test -f real/settings
+  $ COPY_ALWAYS='editor/settings' rcdn -K editor/settings
+  rcdn: destination has a symlinked parent: */.editor (glob)
+  [1]
+  $ test -L .editor && test -f real/settings
+  $ ln -s settings real/alias && touch .dotfiles/editor/alias
+  $ rcdn -K editor/alias
+  rcdn: destination has a symlinked parent: */.editor (glob)
+  [1]
+  $ test -L .editor && test -L real/alias
 
 A copied regular file that became a directory requires manual resolution
 

@@ -30,8 +30,10 @@ The files that are removed are symlinks. However, the
 .Va COPY_ALWAYS
 setting in
 .Xr rcrc 5
-modifies this. If a rc file is not a symlink but an ancestor directory
-is, that directory is removed. If a rc file is not a symlink but is
+modifies this. If a selected entry has a symlinked parent below the
+destination root, removal stops with an error and preserves the parent.
+A directory symlink selected as a whole can itself be removed.
+If a rc file is not a symlink but is
 listed in
 .Va COPY_ALWAYS
 the file is removed. If a copied regular file has been replaced with a real

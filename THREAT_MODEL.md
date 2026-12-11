@@ -32,7 +32,7 @@ can run arbitrary commands with the operator's permissions.
 
 - Keep file operations within their selected roots. An installation may
   replace a conflicting destination under the documented overwrite policy.
-  Removal handles linked ancestor directories and paths selected by
+  Removal rejects symlinked parents and handles paths selected by
   `COPY_ALWAYS`. It must preserve the destination root and avoid modifying
   children through a destination symlink.
 - The listing protocol consists of one record per line with colon-separated

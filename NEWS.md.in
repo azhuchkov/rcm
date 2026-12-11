@@ -28,7 +28,7 @@ rcm (@PACKAGE_VERSION@) unstable; urgency=low
   * BUGFIX: rcup and its standalone installers refuse to write through
     symlinked destination parents or replace entries that overlap their source.
     Standalone installers preserve literal filenames and honor -C.
-  * BUGFIX: rcdn removes a symlinked ancestor without touching its target,
+  * BUGFIX: rcdn refuses removal through a symlinked ancestor,
     protects overlapping sources and the destination root, and preserves
     directories that have replaced copied files. Whole-directory COPY_ALWAYS
     entries are still removed recursively, including replacement directories.

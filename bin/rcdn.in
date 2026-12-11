@@ -19,9 +19,12 @@ remove_link() {
       ;;
   esac
 
-  symlink_parent="$(destination_symlink_parent "$dest")"
-  dest="${symlink_parent:-$dest}"
-  if [ -n "$symlink_parent" ] || [ -L "$dest" ]; then
+  symlink_parent="$(destination_symlink_parent "$dest")" || return $?
+  if [ -n "$symlink_parent" ]; then
+    echo_stderr "rcdn: destination has a symlinked parent: $symlink_parent"
+    return 1
+  fi
+  if [ -L "$dest" ]; then
     remove_flags=-f
   elif [ "$sigil" = X ] && [ -d "$dest" ] && [ ! -d "$src" ]; then
     echo_stderr "rcdn: expected a copied file, found a directory: $dest"
