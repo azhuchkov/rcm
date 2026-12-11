@@ -247,12 +247,20 @@ Regular-only directory comparisons include binary contents and entry types
   $ echo 'cmp() { touch "$HOME/per-file-cmp"; command cmp "$@"; }' > .rcrc
   $ COPY_ALWAYS=plain rcup -KS plain plain </dev/null
   $ if diff -qr .dotfiles/plain .plain >/dev/null 2>&1; then test ! -e per-file-cmp; fi
-  $ rm .rcrc
   $ printf 'first\000edited' > .plain/subdir/.config
   $ COPY_ALWAYS=plain rcup -qKfS plain plain
+  $ if diff -qr .dotfiles/plain .plain >/dev/null 2>&1; then test ! -e per-file-cmp; fi
   $ cmp .dotfiles/plain/subdir/.config .plain/subdir/.config
   $ mv .plain/subdir/.config saved
   $ mkdir .plain/subdir/.config
   $ mv saved .plain/subdir/.config/.config
   $ COPY_ALWAYS=plain rcup -qKfS plain plain
   $ test -f .plain/subdir/.config && cmp .dotfiles/plain/subdir/.config .plain/subdir/.config
+
+A comparison error retries the unchanged tree entry by entry
+
+  $ rm -f per-file-cmp
+  $ echo 'diff() { return 2; }' >> .rcrc
+  $ COPY_ALWAYS=plain rcup -KS plain plain </dev/null
+  $ test -e per-file-cmp
+  $ rm .rcrc

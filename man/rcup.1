@@ -161,6 +161,10 @@ and an entry would be written through it.
 Copied files are not
 updated in your dotfiles directory.
 .Pp
+When reinstalling a whole-directory copy, a symlink in either tree
+requires an entry-by-entry comparison so that link targets are compared
+literally. This can make reinstalls slower for directories with many files.
+.Pp
 Three meta files are supported: host-specific files, tagged files,
 hooks.
 .Pp

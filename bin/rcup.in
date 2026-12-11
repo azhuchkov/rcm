@@ -191,8 +191,10 @@ is_identical() {
         for dir do
           [ ! -L "$dir" ] && [ -d "$dir" ] && [ -r "$dir" ] && [ -x "$dir" ] || exit 1
         done
-      ' sh {} + 2>/dev/null && diff -qr "$1" "$2" >/dev/null 2>&1; then
-        exit 0
+      ' sh {} + 2>/dev/null; then
+        diff -qr "$1" "$2" >/dev/null 2>&1 && exit 0
+        # Status 1 is a definite difference. Retry only on comparison errors.
+        [ "$?" -eq 1 ] && exit 1
       fi
       same_copy_entry "$1" "$2"
     )
