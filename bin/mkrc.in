@@ -121,7 +121,7 @@ esac
 # Compute the import path by removing literal prefixes. A parent component
 # cannot be normalized away safely when a preceding component is a link.
 prepare_paths() {
-  local relative symlink_parent
+  local relative component normalized= symlink_parent
   case "$1" in
     /*) file="$1" ;;
     *) file="$PWD/$1" ;;
@@ -134,8 +134,17 @@ prepare_paths() {
   case "/$relative/" in
     */../*) $ERROR 1 "mkrc: file path escapes the dotfiles directory: $file" ;;
   esac
-  while [ "${relative#./}" != "$relative" ]; do relative="${relative#./}"; done
-  dotless=${relative#.}
+  while [ -n "$relative" ]; do
+    component=${relative%%/*}
+    case "$component" in
+      ''|.) ;;
+      *) normalized="${normalized:+$normalized/}$component" ;;
+    esac
+    [ "$relative" = "$component" ] && break
+    relative=${relative#*/}
+  done
+  file="$DEST_DIR/$normalized"
+  dotless=${normalized#.}
   validate_relative_path "$dotless"
   symlink_parent=$(destination_symlink_parent "$file") || exit $?
   if [ -n "$symlink_parent" ]; then
@@ -163,14 +172,56 @@ if [ -n "$tag" ]; then
 elif [ "$in_host" = 1 ]; then
   dest="$dest/host-$HOSTNAME"
 fi
-targets=:
-for operand; do
-  prepare_paths "$operand"
-  case "$targets" in
-    *":$target:"*) $ERROR 1 "mkrc: multiple inputs select $target" ;;
-  esac
-  targets="$targets$target:"
-done
+
+# Claim prospective names in private directories on the target filesystem.
+# Placing each probe in the nearest existing parent also respects mount points
+# and per-directory name comparison rules. Remove probes before running hooks.
+preflight_imports() (
+  probes=
+  IFS="$rcm_newline"
+  set -f
+  cleanup() {
+    local status=$?
+    set -- $probes
+    if [ "$#" -gt 0 ]; then rm -rf "$@" || exit 1; fi
+    exit "$status"
+  }
+  trap cleanup 0
+  trap 'exit 1' HUP INT TERM
+
+  for operand; do
+    prepare_paths "$operand"
+    parent=${target%/*}
+    while [ ! -d "$parent" ]; do parent=${parent%/*}; done
+    probe=
+    for scope in $probes; do
+      if [ "${scope%/*}" -ef "$parent" ]; then
+        probe="$scope"
+        break
+      fi
+    done
+    if [ -z "$probe" ]; then
+      probe=$(mktemp -d "$parent/.mkrc.XXXXXXXX") || exit 1
+      probes="${probes:+$probes$rcm_newline}$probe"
+    fi
+
+    claim="$probe/${target#"$parent"/}"
+    mkdir -p "${claim%/*}" || exit $?
+    if [ -e "$claim" ]; then
+      $ERROR 1 "mkrc: multiple inputs select $target"
+    fi
+    : > "$claim" || exit 1
+
+    if [ "$dest" = "$DOTFILES_DIR" ]; then
+      namespace="$DOTFILES_DIR"
+      if [ "$parent" -ef "$DOTFILES_DIR" ]; then namespace="$probe"; fi
+      if is_metafile "$dotless" "$namespace"; then
+        $ERROR 1 "mkrc: reserved repository path: $dotless"
+      fi
+    fi
+  done
+)
+preflight_imports "$@" || exit $?
 
 install_file() {
   local install_path="$1"

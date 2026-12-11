@@ -85,10 +85,21 @@ echo_stderr() {
 }
 
 is_metafile() {
-  case "${1%%/*}" in
+  local name="${1%%/*}" root="${2:-}" reserved
+  case "$name" in
     host-*|tag-*|hooks) return 0 ;;
-    *) return 1 ;;
   esac
+  [ -n "$root" ] || return 1
+  # Ask the filesystem about equivalent spellings (including case and
+  # Unicode aliases) without imposing case folding on case-sensitive roots.
+  set -- hooks
+  case "$name" in
+    *-*) set -- "$@" "host-${name#*-}" "tag-${name#*-}" ;;
+  esac
+  for reserved; do
+    [ ! -L "$root/$reserved" ] && [ "$root/$name" -ef "$root/$reserved" ] && return 0
+  done
+  return 1
 }
 
 is_relative() {

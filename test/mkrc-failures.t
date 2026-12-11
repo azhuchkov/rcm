@@ -151,3 +151,40 @@ Preflight rejects reserved paths, invalid selectors and colliding imports
   mkrc: multiple inputs select */.dotfiles/valid (glob)
   [1]
   $ test -f .valid && test -f valid && test ! -e .dotfiles/valid
+
+Equivalent component spellings are rejected before moving the first input
+
+  $ rm .rcrc
+  $ mkdir .cfg
+  $ echo original > .cfg/item
+  $ mkrc -qK .valid .cfg/item .cfg//./item
+  mkrc: multiple inputs select */.dotfiles/cfg/item (glob)
+  [1]
+  $ test ! -L .valid && test ! -L .cfg/item && cat .valid .cfg/item
+  valid
+  original
+  $ test ! -e .dotfiles/cfg && test ! -e .dotfiles/valid
+
+The repository filesystem determines which destination names are aliases
+
+  $ touch .dotfiles/case-probe
+  $ echo first > .bar
+  $ echo second > BAR
+  $ mkdir -p .Hooks
+  $ echo note > .Hooks/note
+  $ (if test -e .dotfiles/CASE-PROBE; then
+  >   mkrc -qK .bar BAR >output 2>&1 && exit 1
+  >   test ! -e .dotfiles/bar && test ! -L .bar && test ! -L BAR &&
+  >     test "$(cat .bar)" = first && test "$(cat BAR)" = second || exit 1
+  >   mkrc -qK .valid .Hooks/note >output 2>&1 && exit 1
+  >   test ! -L .valid && test "$(cat .valid)" = valid && test ! -e .dotfiles/hooks &&
+  >     test ! -L .Hooks/note && test "$(cat .Hooks/note)" = note
+  > else
+  >   mkrc -qK .bar BAR .Hooks/note &&
+  >     test "$(cat .dotfiles/bar)" = first && test "$(cat .dotfiles/BAR)" = second &&
+  >     test "$(cat .dotfiles/Hooks/note)" = note
+  > fi)
+
+Preflight removes its temporary entries after success and failure
+
+  $ test -z "$(find .dotfiles -name '.mkrc.*' -print)"
