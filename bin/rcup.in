@@ -185,6 +185,15 @@ is_identical() {
       set +f
       LC_ALL=C
       export LC_ALL
+      # diff can compare regular files in one process, but may follow links.
+      # Only use it for trees of regular files and accessible real directories.
+      if find "$1" "$2" ! -type f -exec sh -c '
+        for dir do
+          [ ! -L "$dir" ] && [ -d "$dir" ] && [ -r "$dir" ] && [ -x "$dir" ] || exit 1
+        done
+      ' sh {} + 2>/dev/null && diff -qr "$1" "$2" >/dev/null 2>&1; then
+        exit 0
+      fi
       same_copy_entry "$1" "$2"
     )
   else

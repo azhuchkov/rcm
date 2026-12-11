@@ -238,3 +238,21 @@ Whole-directory copies preserve link targets and entry types, including hidden e
   $ rcup -qKfCS cli-editor cli-editor
   $ readlink .cli-editor/current
   other
+
+Regular-only directory comparisons include binary contents and entry types
+
+  $ mkdir -p .dotfiles/plain/subdir
+  $ printf 'first\000second' > .dotfiles/plain/subdir/.config
+  $ COPY_ALWAYS=plain rcup -qKS plain plain
+  $ echo 'cmp() { touch "$HOME/per-file-cmp"; command cmp "$@"; }' > .rcrc
+  $ COPY_ALWAYS=plain rcup -KS plain plain </dev/null
+  $ if diff -qr .dotfiles/plain .plain >/dev/null 2>&1; then test ! -e per-file-cmp; fi
+  $ rm .rcrc
+  $ printf 'first\000edited' > .plain/subdir/.config
+  $ COPY_ALWAYS=plain rcup -qKfS plain plain
+  $ cmp .dotfiles/plain/subdir/.config .plain/subdir/.config
+  $ mv .plain/subdir/.config saved
+  $ mkdir .plain/subdir/.config
+  $ mv saved .plain/subdir/.config/.config
+  $ COPY_ALWAYS=plain rcup -qKfS plain plain
+  $ test -f .plain/subdir/.config && cmp .dotfiles/plain/subdir/.config .plain/subdir/.config
