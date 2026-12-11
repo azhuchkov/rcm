@@ -25,3 +25,34 @@ file selection and post-hooks, with and without explicit operands.
   >     ) || echo "$direction-$selection failed"
   >   done
   > done
+
+Empty -d uses the same fallback repository for listing, hooks and file operations
+
+  $ mkdir -p other/hooks .dotfiles/hooks
+  $ echo default > .dotfiles/default && echo configured > other/configured
+  $ for dir in .dotfiles other; do
+  >   for hook in pre-up post-up pre-down post-down; do
+  >     printf 'echo "%s %s" >> "$HOME/hooks-ran"\n' "$dir" "$hook" > "$dir/hooks/$hook"
+  >     chmod +x "$dir/hooks/$hook"
+  >   done
+  > done
+  $ lsrc -d '' default
+  */.default:*/.dotfiles/default (glob)
+  $ rcup -q -d '' && test -L .default
+  $ rcdn -q -d '' default && test ! -L .default
+  $ echo 'DOTFILES_DIRS=other' > .rcrc
+  $ lsrc -d '' configured
+  */.configured:*/other/configured (glob)
+  $ rcup -q -d '' configured && test -L .configured
+  $ rcdn -q -d '' && test ! -L .configured
+  $ cat hooks-ran
+  .dotfiles pre-up
+  .dotfiles post-up
+  .dotfiles pre-down
+  .dotfiles post-down
+  other pre-up
+  other post-up
+  other pre-down
+  other post-down
+  $ lsrc -d '' -d .dotfiles -d '' default
+  */.default:*/.dotfiles/default (glob)

@@ -300,6 +300,7 @@ handle_command_line() {
       B) hostname="$OPTARG" ;;
       C) always_copy=1 ;;
       d)
+        [ -n "$OPTARG" ] || continue
         validate_manifest_path "$OPTARG"
         dotfiles_dirs="$dotfiles_dirs $(encode "$OPTARG")"
         ;;

@@ -284,6 +284,7 @@ handle_command_line() {
       v) verbosity=$(($verbosity + 1));;
       q) verbosity=$(($verbosity - 1));;
       d)
+        [ -n "$OPTARG" ] || continue
         validate_manifest_path "$OPTARG"
         dotfiles_dirs="$dotfiles_dirs $(encode "$OPTARG")"
         ;;
