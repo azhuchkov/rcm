@@ -36,6 +36,23 @@ Should handle tagged dotfiles with spaces
   $ assert_linked "$HOME/.sublime text 5.config" "$HOME/.dotfiles/tag-whatever/sublime text 5.config"
   > assert_linked "$HOME/.example3" "$HOME/.dotfiles/tag-whatever/example3"
 
+Force-symlink handles filenames with spaces without splitting the option value
+
+  $ touch ".force symlink"
+  $ mkrc -S ".force symlink"
+  '*/.dotfiles/force symlink' -> '*/.force symlink' (glob)
+  $ assert_linked "$HOME/.force symlink" "$HOME/.dotfiles/force symlink"
+
+Reinstall paths with glob characters stay literal
+
+  $ literal='literal[1]*'
+  $ touch "$literal" literal1x
+  $ mkrc -S "$literal"
+  '*/.dotfiles/literal[1]*' -> '*/.literal[1]*' (glob)
+  $ assert_linked "$HOME/.$literal" "$HOME/.dotfiles/$literal"
+  $ test -f literal1x
+  $ refute 'an unselected glob match should remain untouched' -e .literal1x
+
 Parent directories containing printf sequences are treated as filename data
 
   $ mkdir -p 'pct%shome/.dotfiles'
@@ -43,3 +60,10 @@ Parent directories containing printf sequences are treated as filename data
   $ (cd 'pct%shome' && env HOME="$PWD" RCRC="$PWD/.rcrc" mkrc .example)
   '*/pct%shome/.dotfiles/example' -> '*/pct%shome/.example' (glob)
   $ assert_linked "$HOME/pct%shome/.example" "$HOME/pct%shome/.dotfiles/example"
+
+Per-import directory policy applies to the literal directory name
+
+  $ mkdir '.my [editor]'
+  $ touch '.my [editor]/settings'
+  $ mkrc -qS '.my [editor]'
+  $ test -L '.my [editor]' && test -f '.my [editor]/settings'

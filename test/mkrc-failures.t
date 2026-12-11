@@ -89,6 +89,17 @@ Reject an existing repository directory symlink before moving an input
   $ cat .link-config/file
   linked
 
+Reject destination paths that traverse a repository symlink
+
+  $ mkdir -p outside-target link-parent
+  > echo linked > link-parent/file
+  $ ln -s ../outside-target .dotfiles/link-parent
+  $ mkrc link-parent/file
+  mkrc: destination path contains a symlink: */.dotfiles/link-parent (glob)
+  [1]
+  $ test -f link-parent/file
+  $ test ! -e outside-target/file
+
 Failed rcup reinstall returns its failure status
 
   $ echo reinstall > .reinstall
@@ -99,3 +110,44 @@ Failed rcup reinstall returns its failure status
   $ refute 'failed reinstall should leave a home link' -L .reinstall
   $ cat .dotfiles/reinstall
   reinstall
+
+Reject source paths that would escape the managed dotfiles tree
+
+  $ mkdir -p outside
+  > echo outside > outside/file
+  $ mkdir sub
+  $ cd sub
+  $ mkrc ../outside/file
+  mkrc: file path escapes the dotfiles directory: */sub/../outside/file (glob)
+  [1]
+  $ cd ..
+  $ cat outside/file
+  outside
+  $ test ! -e .dotfiles/outside/file
+
+Reject absolute source paths outside HOME
+
+  $ outside_home="$HOME/../mkrc-failures-outside"
+  $ mkdir -p "$outside_home"
+  $ echo outside > "$outside_home/file"
+  $ mkrc "$outside_home/file"
+  mkrc: file path escapes the dotfiles directory: */mkrc-failures-outside/file (glob)
+  [1]
+  $ cat "$outside_home/file"
+  outside
+
+Preflight rejects reserved paths, invalid selectors and colliding imports
+
+  $ mkdir -p .hooks
+  $ touch .hooks/note
+  $ mkrc .valid .hooks/note
+  mkrc: reserved repository path: hooks/note
+  [1]
+  $ mkrc -t work/other .valid
+  rcm: expected a single path component
+  [1]
+  $ touch valid
+  $ mkrc .valid valid
+  mkrc: multiple inputs select */.dotfiles/valid (glob)
+  [1]
+  $ test -f .valid && test -f valid && test ! -e .dotfiles/valid

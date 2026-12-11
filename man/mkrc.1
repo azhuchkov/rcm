@@ -18,6 +18,10 @@ install them in a different source directory. Remember to first create
 standard rc files, then use
 .Nm
 on them.
+Import paths must be within the destination home. A symlink below the home
+or repository root cannot serve as a parent of an import. Each input must
+select a distinct repository path outside the reserved hooks, host, and tag
+namespaces of the plain repository.
 Missing input files are reported to stderr before any files are moved.
 The command exits nonzero if an input is missing or an operation fails.
 An operation failure stops processing; earlier successful changes remain.

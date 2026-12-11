@@ -91,16 +91,6 @@ is_metafile() {
   esac
 }
 
-is_nested() {
-  echo "$1" | sed "s|$DEST_DIR/||" | grep '/' >/dev/null
-}
-
-de_dot() {
-  $DEBUG "de_dot $1"
-  $DEBUG "  with DEST_DIR: $DEST_DIR"
-  echo "$1" | sed -e "s|$DEST_DIR/||" | sed -e 's/^\.//'
-}
-
 is_relative() {
   case "$1" in
     /*) return 1 ;;

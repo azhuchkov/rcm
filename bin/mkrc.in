@@ -3,62 +3,6 @@
 : ${RCM_LIB:=$(dirname "$0")/../share/rcm}
 . "$RCM_LIB/rcm.sh"
 
-destination() {
-  local dotfiles_dir="$1"
-  local dotless="$2"
-  local in_host="$3"
-  local tag="$4"
-
-  $DEBUG "destination $dotfiles_dir $dotless $in_host $tag"
-
-  if [ "x$tag" != "x" ]; then
-    echo "$dotfiles_dir/tag-$tag"
-  elif [ $in_host = 1 ]; then
-    echo "$dotfiles_dir/host-$HOSTNAME"
-  else
-    echo "$dotfiles_dir"
-  fi
-}
-
-exit_if_dangerous() {
-  local file="$1"
-
-  if [ -L "$file" ]; then
-      $ERROR 1 "'$file' is a symlink. Cannot process file."
-  elif is_nested "$file"; then
-    # Walk path components without word splitting, so directory names with
-    # spaces remain intact while checking for symlinks.
-    case "$file" in
-      "$DEST_DIR"/*)
-        built_dir="$DEST_DIR"
-        relative_dir=$(dirname "${file#"$DEST_DIR"/}")
-        ;;
-      /*)
-        built_dir=/
-        relative_dir=$(dirname "$file")
-        relative_dir=${relative_dir#/}
-        ;;
-      *)
-        built_dir="$PWD"
-        relative_dir=$(dirname "$file")
-        ;;
-    esac
-
-    while [ -n "$relative_dir" ] && [ "$relative_dir" != "." ]; do
-      dir=${relative_dir%%/*}
-      if [ "$dir" = "$relative_dir" ]; then
-        relative_dir=
-      else
-        relative_dir=${relative_dir#*/}
-      fi
-      built_dir="$built_dir/$dir"
-      if [ -L "$built_dir" ]; then
-        $ERROR 1 "'$file' path contains a symlink ($dir). Cannot process file."
-      fi
-    done
-  fi
-}
-
 only_one_dir() {
   local dotfiles="$1"
 
@@ -91,7 +35,7 @@ version=0
 always_copy=0
 force_symlink=50
 undotted=50
-install_args=
+hooks_option=
 
 while getopts :ChSsUuVvqot:d:B:kK opt; do
   case "$opt" in
@@ -110,13 +54,12 @@ while getopts :ChSsUuVvqot:d:B:kK opt; do
     B)
       in_host=1
       hostname="$OPTARG"
-      install_args=$(append_variable "$install_args" "-B $hostname")
       ;;
     k)
-      install_args=$(append_variable "$install_args" "-k")
+      hooks_option=-k
       ;;
     K)
-      install_args=$(append_variable "$install_args" "-K")
+      hooks_option=-K
       ;;
     ?) show_help 64 ;;
   esac
@@ -138,88 +81,119 @@ if [ $always_copy -eq 1 ]; then
   INSTALL="$INSTALL -C"
 fi
 
-files=""
+validate_component "$tag"
+case "$tag" in
+  *' '*) $ERROR 1 "mkrc: expected a single tag" ;;
+esac
+validate_component "$HOSTNAME"
+validate_manifest_path "$OPT_DOTFILES_DIR"
+
 missing_files=0
-for i; do
-  exit_if_dangerous "$i"
-  if [ ! -e "$i" ]; then
-    echo_stderr "mkrc: file not found: $i"
+for file; do
+  validate_manifest_path "$file"
+  if [ -L "$file" ]; then
+    $ERROR 1 "'$file' is a symlink. Cannot process file."
+  elif [ ! -e "$file" ]; then
+    echo_stderr "mkrc: file not found: $file"
     missing_files=1
   fi
-  files="$(printf '%s\n%s' "$files" "$i")"
 done
 [ "$missing_files" -eq 0 ] || exit 1
 
-for DOTFILES_DIR in "$OPT_DOTFILES_DIR" $DOTFILES_DIRS "$DEFAULT_DOTFILES_DIR"; do
-  if [ -d "$DOTFILES_DIR" ]; then
-    break
-  else
-    unset DOTFILES_DIR
-  fi
-done
-
-if [ -z "$DOTFILES_DIR" ]; then
-  $ERROR 1 "No dotfiles directories found in $OPT_DOTFILES_DIR${OPT_DOTFILES_DIR:+ }$DEFAULT_DOTFILES_DIR"
-fi
-
-check_destinations() {
-  saved_IFS="$IFS"
-  IFS='
-'
-  for file in $files; do
-    IFS="$saved_IFS"
-    case "$file" in
-      /*) : ;;
-      *) [ -e "$PWD/$file" ] && file="$PWD/$file" ;;
-    esac
-
-    dotless="$(de_dot "$file")"
-    dest="$(destination "$DOTFILES_DIR" "$dotless" $in_host "$tag")"
-    target="$dest/$dotless"
-    if [ -d "$target" ]; then
-      $ERROR 1 "mkrc: destination is an existing directory: $target"
-    fi
+choose_repository() {
+  local candidates saved_ifs="$IFS"
+  candidates=$(source_directories "" "$DOTFILES_DIRS") || exit $?
+  IFS="$rcm_newline"
+  set -f
+  set -- "$OPT_DOTFILES_DIR" $candidates "$DEFAULT_DOTFILES_DIR"
+  set +f
+  IFS="$saved_ifs"
+  for DOTFILES_DIR; do
+    [ -d "$DOTFILES_DIR" ] && return 0
   done
-  IFS="$saved_IFS"
+  $ERROR 1 "No dotfiles directories found in $OPT_DOTFILES_DIR${OPT_DOTFILES_DIR:+ }$DEFAULT_DOTFILES_DIR"
+}
+choose_repository
+case "$DOTFILES_DIR" in
+  -*) DOTFILES_DIR="./$DOTFILES_DIR" ;;
+esac
+
+# Compute the import path by removing literal prefixes. A parent component
+# cannot be normalized away safely when a preceding component is a link.
+prepare_paths() {
+  local relative symlink_parent
+  case "$1" in
+    /*) file="$1" ;;
+    *) file="$PWD/$1" ;;
+  esac
+  while [ "${file%/}" != "$file" ] && [ "$file" != / ]; do file="${file%/}"; done
+  case "$file" in
+    "$DEST_DIR"/*) relative=${file#"$DEST_DIR"/} ;;
+    *) $ERROR 1 "mkrc: file path escapes the dotfiles directory: $file" ;;
+  esac
+  case "/$relative/" in
+    */../*) $ERROR 1 "mkrc: file path escapes the dotfiles directory: $file" ;;
+  esac
+  while [ "${relative#./}" != "$relative" ]; do relative="${relative#./}"; done
+  dotless=${relative#.}
+  validate_relative_path "$dotless"
+  symlink_parent=$(destination_symlink_parent "$file") || exit $?
+  if [ -n "$symlink_parent" ]; then
+    $ERROR 1 "'$1' path contains a symlink (${symlink_parent##*/}). Cannot process file."
+  fi
+  if [ -L "$file" ]; then
+    $ERROR 1 "'$1' is a symlink. Cannot process file."
+  fi
+
+  if [ "$dest" = "$DOTFILES_DIR" ] && is_metafile "$dotless"; then
+    $ERROR 1 "mkrc: reserved repository path: $dotless"
+  fi
+  target="$dest/$dotless"
+  symlink_parent=$(destination_symlink_parent "$target" "$DOTFILES_DIR") || exit $?
+  if [ -n "$symlink_parent" ]; then
+    $ERROR 1 "mkrc: destination path contains a symlink: $symlink_parent"
+  elif [ -d "$target" ]; then
+    $ERROR 1 "mkrc: destination is an existing directory: $target"
+  fi
 }
 
-check_destinations
-
-if [ $force_symlink -eq 1 ]; then
-  for file in $files; do
-    dedotted="$(de_dot "$file")"
-    INSTALL="$INSTALL -S $dedotted"
-  done
-elif [ $force_symlink -eq 0 ]; then
-  for file in $files; do
-    dedotted="$(de_dot "$file")"
-    INSTALL="$INSTALL -s $dedotted"
-  done
+dest="$DOTFILES_DIR"
+if [ -n "$tag" ]; then
+  dest="$dest/tag-$tag"
+elif [ "$in_host" = 1 ]; then
+  dest="$dest/host-$HOSTNAME"
 fi
-
-# Dotting overrides apply to every operand; keep the pattern as a literal argument.
-set --
-if [ $undotted -eq 1 ]; then
-  set -- -U '*'
-elif [ $undotted -eq 0 ]; then
-  set -- -u '*'
-fi
-
-saved_IFS="$IFS"
-IFS='
-'
-for file in $files; do
-  IFS="$saved_IFS"
-  case "$file" in
-    /*) : ;;
-    *) [ -e "$PWD/$file" ] && file="$PWD/$file" ;;
+targets=:
+for operand; do
+  prepare_paths "$operand"
+  case "$targets" in
+    *":$target:"*) $ERROR 1 "mkrc: multiple inputs select $target" ;;
   esac
+  targets="$targets$target:"
+done
 
-  dotless="$(de_dot "$file")"
-  dest="$(destination "$DOTFILES_DIR" "$dotless" $in_host "$tag")"
-  mkdir -p "$dest/$(dirname "$dotless")" || exit $?
+install_file() {
+  local install_path="$1"
+
+  set -- -d "$DOTFILES_DIR" -t "${tag:--}"
+  case "$undotted" in
+    1) set -- "$@" -U '*' ;;
+    0) set -- "$@" -u '*' ;;
+  esac
+  if [ "$in_host" -eq 1 ] && [ -n "$hostname" ]; then
+    set -- "$@" -B "$hostname"
+  fi
+  if [ -n "$hooks_option" ]; then
+    set -- "$@" "$hooks_option"
+  fi
+  RCM_LITERAL_FILES=1 RCM_IMPORT_SYMLINK="$force_symlink" $INSTALL "$@" -- "$install_path"
+}
+
+for operand; do
+  prepare_paths "$operand"
+  mkdir -p "${target%/*}" || exit $?
   $VERBOSE "Moving..."
-  mv_v "$file" "$dest/$dotless" || exit $?
+  mv_v "$file" "$target" || exit $?
   $VERBOSE "Linking..."
-  $INSTALL "$@" -d "$DOTFILES_DIR" -t "${tag:--}" $install_args "$dotless" || exit $?
+  install_file "$dotless" || exit $?
 done
