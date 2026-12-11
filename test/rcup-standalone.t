@@ -6,9 +6,9 @@
   > touch .dotfiles/eggplant_firetruck/lampshade/bottle
 
   $ rcup -g > installer
-  $ awk '/^# Report the outermost/{copy=1} /^check_install_paths/{copy=0} copy' installer > paths
+  $ awk '/^# Report the outermost/{copy=1} /^verbose[(]/{copy=0} copy' installer > paths
   $ cmp "$RCM_LIB/paths.sh" paths
-  $ sed '/^# Report the outermost/,/^check_install_paths/{ /^check_install_paths/!d; }' installer
+  $ sed '/^# Report the outermost/,/^verbose[(]/{ /^verbose[(]/!d; }' installer
   #!/bin/sh
   #
   # Usage:
@@ -31,18 +31,6 @@
   : ${MKDIR:=/bin/mkdir}
   : ${RM:=/bin/rm}
   : ${DIRNAME:=/usr/bin/dirname}
-  check_install_paths() {
-    if [ ! -e "$1" ]; then
-      printf '%s\n' "rcup: source is missing: $1" >&2
-      return 1
-    fi
-    symlink_parent=$(destination_symlink_parent "$2") || return 1
-    if [ -n "$symlink_parent" ]; then
-      printf '%s\n' "rcup: destination has a symlinked parent: $symlink_parent" >&2
-      return 1
-    fi
-    reject_source_overlap "$1" "$2"
-  }
   verbose() {
     if [ "$VERBOSE" -gt 0 ]; then
       echo "$@"
@@ -125,3 +113,11 @@ Generated installers preserve literal pathnames and copy mode
   $ rcup -gC "$name" > generated
   $ sh -n generated && sh generated
   $ test -f ".$name" && test ! -L ".$name" && cmp ".dotfiles/$name" ".$name"
+
+A late source overlap leaves no installer output, including earlier valid actions
+
+  $ touch early same
+  $ rcup -g -d "$HOME" -U same early same > partial
+  rcm: destination overlaps its source: */same (glob)
+  [1]
+  $ test ! -s partial && test ! -e .early && test -f same

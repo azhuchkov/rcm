@@ -61,18 +61,6 @@ DEST_DIR=$generated_dest_dir
 PREFACE
   cat "$RCM_LIB/paths.sh" || return 1
   cat <<'RUNTIME'
-check_install_paths() {
-  if [ ! -e "$1" ]; then
-    printf '%s\n' "rcup: source is missing: $1" >&2
-    return 1
-  fi
-  symlink_parent=$(destination_symlink_parent "$2") || return 1
-  if [ -n "$symlink_parent" ]; then
-    printf '%s\n' "rcup: destination has a symlinked parent: $symlink_parent" >&2
-    return 1
-  fi
-  reject_source_overlap "$1" "$2"
-}
 verbose() {
   if [ "$VERBOSE" -gt 0 ]; then
     echo "$@"
@@ -375,47 +363,40 @@ prepare_sources up || exit $?
 check_requested_files rcup "$SOURCE_DIRS" "$tags" "$REQUESTED_HOSTNAME" "$REQUESTED_FILES" || exit $?
 
 dests_and_srcs="$(run_lsrc)" || exit $?
-if [ "$GENERATE" -eq 1 ]; then
-  print_generated_preface || exit $?
-fi
 
-saved_ifs="$IFS"
-operation_ret=0
-IFS='
-'
-# Split records on newlines only. Manifest fields are literal pathnames.
-set -f
-for dest_and_src in $dests_and_srcs; do
-  dest="${dest_and_src%%:*}"
-  src="${dest_and_src#*:}"
-  src="${src%:*}"
-  sigil="${dest_and_src##*:}"
+apply_plan() {
+  local saved_ifs="$IFS" dest_and_src dest src sigil symlink_parent
+  IFS="$rcm_newline"
+  set -f
+  for dest_and_src in $dests_and_srcs; do
+    dest="${dest_and_src%%:*}"
+    src="${dest_and_src#*:}"
+    src="${src%:*}"
+    sigil="${dest_and_src##*:}"
+    IFS="$saved_ifs"
+
+    if [ "$GENERATE" -eq 1 ]; then
+      check_install_paths "$src" "$dest" || exit $?
+    else
+      symlink_parent="$(destination_symlink_parent "$dest")" || exit $?
+      if [ -n "$symlink_parent" ]; then
+        $ERROR 1 "rcup: destination has a symlinked parent: $symlink_parent"
+      fi
+      if [ "${dest%/*}" != "$DEST_DIR" ]; then
+        handle_dir "$dest" || exit $?
+      fi
+    fi
+    handle_file "$GENERATE" "$src" "$dest" "$sigil" || exit $?
+  done
+  set +f
   IFS="$saved_ifs"
+}
 
-  if [ "$GENERATE" -eq 0 ]; then
-    symlink_parent="$(destination_symlink_parent "$dest")"
-    if [ -n "$symlink_parent" ]; then
-      $ERROR 1 "rcup: destination has a symlinked parent: $symlink_parent"
-    fi
-    if [ "${dest%/*}" != "$DEST_DIR" ]; then
-      handle_dir "$dest" || { operation_ret=$?; break; }
-    fi
-  fi
-
-  if [ "$GENERATE" -eq 1 ]; then
-    reject_source_overlap "$src" "$dest" || exit $?
-  fi
-  handle_file "$GENERATE" "$src" "$dest" "$sigil" || {
-    operation_ret=$?
-    break
-  }
-done
-
-set +f
-IFS="$saved_ifs"
-if [ "$operation_ret" -ne 0 ]; then
-  exit "$operation_ret"
-fi
-if [ "$GENERATE" -eq 0 ]; then
+if [ "$GENERATE" -eq 1 ]; then
+  # A later invalid action must never leave an executable prefix on stdout.
+  installer=$(print_generated_preface && apply_plan) || exit $?
+  print_line "$installer"
+else
+  apply_plan || exit $?
   run_hooks post up
 fi

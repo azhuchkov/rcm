@@ -36,3 +36,16 @@ reject_source_overlap() (
   printf '%s\n' "rcm: destination overlaps its source: $dest" >&2
   return 1
 )
+
+check_install_paths() {
+  if [ ! -e "$1" ]; then
+    printf '%s\n' "rcup: source is missing: $1" >&2
+    return 1
+  fi
+  symlink_parent=$(destination_symlink_parent "$2") || return 1
+  if [ -n "$symlink_parent" ]; then
+    printf '%s\n' "rcup: destination has a symlinked parent: $symlink_parent" >&2
+    return 1
+  fi
+  reject_source_overlap "$1" "$2"
+}

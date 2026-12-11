@@ -15,12 +15,16 @@ Installation checks the destination parents before creating directories or files
 
   $ mkdir -p .dotfiles/editor/conf target
   $ echo settings > .dotfiles/editor/conf/settings
+  $ rcup -g editor > install
   $ ln -s target .editor
   $ rcup -f editor
   rcup: destination has a symlinked parent: */.editor (glob)
   [1]
   $ test ! -e target/conf
-  $ rcup -g editor > install
+  $ rcup -g editor > unsafe
+  rcup: destination has a symlinked parent: */.editor (glob)
+  [1]
+  $ test ! -s unsafe
   $ sh install
   rcup: destination has a symlinked parent: */.editor (glob)
   [1]
