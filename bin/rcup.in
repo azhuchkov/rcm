@@ -160,11 +160,45 @@ replace_file() {
   link_file "$src" "$dest" "$sigil"
 }
 
+same_copy_entry() {
+  local src="$1" dest="$2" entry src_target dest_target
+
+  if [ -L "$src" ] || [ -L "$dest" ]; then
+    [ -L "$src" ] && [ -L "$dest" ] || return 1
+    # Keep trailing newlines in the target across command substitution.
+    src_target=$(readlink "$src" && printf .) || return 1
+    dest_target=$(readlink "$dest" && printf .) || return 1
+    [ "$src_target" = "$dest_target" ]
+  elif [ -f "$src" ]; then
+    [ -f "$dest" ] && cmp -s "$src" "$dest"
+  elif [ -d "$src" ] && [ -d "$dest" ]; then
+    [ -r "$src" ] && [ -x "$src" ] && [ -r "$dest" ] && [ -x "$dest" ] || return 1
+    # Compare names in the same byte order on both sides. An unmatched
+    # pattern remains literal, so distinguish it from a file named '*'.
+    set -- "$dest"/* "$dest"/.[!.]* "$dest"/..?*
+    for entry in "$src"/* "$src"/.[!.]* "$src"/..?*; do
+      [ "$#" -gt 0 ] && [ "${entry##*/}" = "${1##*/}" ] || return 1
+      if [ -L "$entry" ] || [ -e "$entry" ] || [ -L "$1" ] || [ -e "$1" ]; then
+        same_copy_entry "$entry" "$1" || return 1
+      fi
+      shift
+    done
+    [ "$#" -eq 0 ]
+  else
+    return 1
+  fi
+}
+
 is_identical() {
   # Directory equality can skip a whole-tree copy. Only a regular-file
   # comparison may authorize silently replacing a real entry with a link.
   if [ "$3" = X ] && [ -d "$1" ] && [ -d "$2" ]; then
-    diff -r "$1" "$2" >/dev/null 2>&1
+    (
+      set +f
+      LC_ALL=C
+      export LC_ALL
+      same_copy_entry "$1" "$2"
+    )
   else
     [ -f "$1" ] && [ -f "$2" ] && cmp -s "$1" "$2"
   fi

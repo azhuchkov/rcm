@@ -180,3 +180,43 @@ Repeated installations of copied directories compare their full contents
   $ printf 'n\n' | COPY_ALWAYS=editor rcup -S editor editor > prompt
   $ grep overwrite prompt >/dev/null && cat .editor/templates/main
   local
+
+Whole-directory copies preserve link targets and entry types, including hidden entries
+
+  $ tree=.dotfiles/bundle
+  $ mkdir -p "$tree/.parts"
+  $ printf 'same bytes\n' > "$tree/.parts/first"
+  $ cp "$tree/.parts/first" "$tree/.parts/second"
+  $ ln -s first "$tree/.parts/current"
+  $ copy_bundle() { COPY_ALWAYS=bundle rcup -KS bundle "$@" bundle; }
+  $ copy_bundle -q
+
+  $ rm "$tree/.parts/current" && ln -s second "$tree/.parts/current"
+  $ copy_bundle -qf
+  $ readlink .bundle/.parts/current
+  second
+
+  $ rm "$tree/.parts/current" && cp "$tree/.parts/second" "$tree/.parts/current"
+  $ copy_bundle -qf
+  $ test ! -L .bundle/.parts/current && cmp "$tree/.parts/current" .bundle/.parts/current
+
+  $ rm "$tree/.parts/current" && ln -s first "$tree/.parts/current"
+  $ copy_bundle -qf
+  $ readlink .bundle/.parts/current
+  first
+
+  $ ln -s missing "$tree/.parts/dangling"
+  $ copy_bundle -qf
+  $ readlink .bundle/.parts/dangling
+  missing
+  $ copy_bundle </dev/null
+
+  $ target=$(printf 'missing\nx')
+  $ rm "$tree/.parts/dangling" && ln -s "${target%x}" "$tree/.parts/dangling"
+  $ copy_bundle -qf
+  $ readlink "$tree/.parts/dangling" > expected
+  $ readlink .bundle/.parts/dangling > actual && cmp expected actual
+
+  $ mkdir .bundle/..extra
+  $ copy_bundle -qf
+  $ test ! -e .bundle/..extra
