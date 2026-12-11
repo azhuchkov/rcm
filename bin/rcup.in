@@ -238,8 +238,8 @@ handle_file() {
       if [ "$action" = "$CP" ] && [ -h "$dest" ]; then
         $VERBOSE "replacing copied symlink $dest"
         replace_file "$src" "$dest" "$action"
-      elif [ "$action" = "$CP" ] && [ "$sigil" = '@' ]; then
-        # An explicit -C refreshes individual files even when their bytes match.
+      elif [ "$action" = "$CP" ] && [ "$sigil" != X ]; then
+        # Explicit -C refreshes metadata even when the contents match.
         $VERBOSE "refreshing copied file $dest"
         replace_file "$src" "$dest" "$action"
       elif [ "$action" != "$CP" ] && ! is_linked "$src" "$dest"; then

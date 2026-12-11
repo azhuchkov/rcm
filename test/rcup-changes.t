@@ -175,7 +175,9 @@ Repeated installations of copied directories compare their full contents
   $ echo original > .dotfiles/editor/templates/main
   $ COPY_ALWAYS=editor rcup -qS editor editor
   $ test ! -L .editor && test -f .editor/templates/main
+  $ ln .editor/templates/main policy-copy-witness
   $ COPY_ALWAYS=editor rcup -S editor editor </dev/null
+  $ test .editor/templates/main -ef policy-copy-witness
   $ echo local > .editor/templates/main
   $ printf 'n\n' | COPY_ALWAYS=editor rcup -S editor editor > prompt
   $ grep overwrite prompt >/dev/null && cat .editor/templates/main
@@ -232,8 +234,12 @@ Whole-directory copies preserve link targets and entry types, including hidden e
   $ rcup -qKCS cli-editor cli-editor
   $ test -d .cli-editor && test ! -L .cli-editor
   $ ln .cli-editor/settings copy-witness
+  $ chmod 0644 .cli-editor/settings && chmod 0600 .dotfiles/cli-editor/settings
   $ rcup -KCS cli-editor cli-editor </dev/null
-  $ test .cli-editor/settings -ef copy-witness
+  '*/.dotfiles/cli-editor' -> '*/.cli-editor' (glob)
+  $ test ! .cli-editor/settings -ef copy-witness
+  $ find .cli-editor/settings -perm 0600
+  .cli-editor/settings
   $ rm .dotfiles/cli-editor/current && ln -s other .dotfiles/cli-editor/current
   $ rcup -qKfCS cli-editor cli-editor
   $ readlink .cli-editor/current

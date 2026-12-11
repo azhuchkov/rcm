@@ -47,6 +47,10 @@ treat
 as the host-specific directory instead of computing it.
 .It Fl C
 copy the files instead of symlinking them.
+An explicit copy refreshes an equal-content directory, including its file
+permissions. Entries matched by
+.Va COPY_ALWAYS
+retain their skip-if-unchanged behavior.
 .It Fl d Ar DIR
 install dotfiles from the
 .Ar DIR .

@@ -36,7 +36,8 @@ rcm (@PACKAGE_VERSION@) unstable; urgency=low
     outside the destination home, symlinked parents, reserved repository paths,
     and destination collisions, including case aliases on case-insensitive
     filesystems. Reinstallation selects the imported name literally.
-  * BUGFIX: rcup skips unchanged whole-directory copies with -C or COPY_ALWAYS.
+  * BUGFIX: rcup skips unchanged whole-directory copies under COPY_ALWAYS
+    and refreshes identical whole-directory copies selected by explicit -C.
     It compares nested symlinks by their literal targets, including dangling
     links, and uses one recursive diff for trees of regular files and
     directories when supported.
