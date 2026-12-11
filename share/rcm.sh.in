@@ -50,20 +50,24 @@ rcm_newline='
 DELIMITER=$(printf '\007')
 validate_manifest_path() {
   case "$1" in
-    *:*|*'
-'*|*'	'*|*"$DELIMITER"*) $ERROR 1 "rcm: unsupported delimiter in pathname" ;;
+    *:*|*"$rcm_newline"*) $ERROR 1 "rcm: unsupported delimiter in pathname" ;;
+  esac
+}
+
+validate_operand_path() {
+  case "$1" in
+    *"$rcm_newline"*|*'	'*|*"$DELIMITER"*) $ERROR 1 "rcm: unsupported delimiter in pathname" ;;
   esac
 }
 
 validate_component() {
-  validate_manifest_path "$1"
+  validate_operand_path "$1"
   case "$1" in
     */*) $ERROR 1 "rcm: expected a single path component" ;;
   esac
 }
 
 validate_relative_path() {
-  validate_manifest_path "$1"
   local path="$1"
   while [ -n "$path" ] && [ "${path%/}" != "$path" ]; do path=${path%/}; done
   case "/$path/" in
@@ -135,7 +139,7 @@ handle_common_flags() {
   fi
 
   case "$DEST_DIR" in
-    /*) validate_manifest_path "$DEST_DIR" ;;
+    /*) ;;
     *) $ERROR 1 "rcm: destination root must be an absolute path" ;;
   esac
 
@@ -242,6 +246,7 @@ HOOK_FILES
 encode() {
   local file="$1"
 
+  validate_operand_path "$file"
   printf '%s\n' "$file" | tr ' ' "$DELIMITER"
 }
 
@@ -270,7 +275,7 @@ source_directories() {
   elif [ -n "$configured" ]; then
     set -- $configured
   else
-    validate_manifest_path "$DEFAULT_DOTFILES_DIR"
+    validate_operand_path "$DEFAULT_DOTFILES_DIR"
     print_line "$DEFAULT_DOTFILES_DIR"
     return
   fi
@@ -283,7 +288,7 @@ source_directories() {
         continue
       fi
     fi
-    validate_manifest_path "$pattern"
+    validate_operand_path "$pattern"
     IFS=
     set +f
     case "$pattern" in
@@ -292,7 +297,7 @@ source_directories() {
       *) set -- $pattern ;;
     esac
     for dir; do
-      validate_manifest_path "$dir"
+      validate_operand_path "$dir"
       print_line "$dir"
     done
   done

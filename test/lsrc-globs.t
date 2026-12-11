@@ -65,3 +65,30 @@ A match reachable only through a navigation entry is still missing
   $ lsrc -d plain '.*/parent-only'
   lsrc: file not found in dotfiles directories: .*/parent-only
   [1]
+
+Only emitted records need representable paths
+
+  $ mkdir -p clean/sub 'volume:one' 'clean/empty:dir'
+  $ ln -s ../volume:one clean/alias
+  $ touch 'volume:one/visible' 'clean/skip:top' "clean/sub/$(printf 'skip\tchild')"
+  $ lsrc -d clean -x 'skip*' | sed "s|$HOME|HOME|g"
+  HOME/.alias/visible:HOME/clean/alias/visible
+  $ lsrc -d clean -x 'skip*' 'skip:top'
+  $ rcup -qK -d clean -x 'skip*' && test -L .alias/visible
+  $ ln -s . 'volume:one/loop'
+  $ lsrc -d clean alias/loop/loop
+  lsrc: directory cycle at */loop (glob)
+  [1]
+
+Discovered tabs round trip in the listing; a newline in an emitted path is rejected
+
+  $ tabname=$(printf 'tab\tentry')
+  $ touch "clean/sub/$tabname"
+  $ rcup -qK -d clean sub && test -L ".sub/$tabname"
+  $ rcdn -qK -d clean sub && test ! -L ".sub/$tabname"
+  $ nl=$(printf '\nx'); nl=${nl%x}
+  $ mkdir "clean/trailing$nl" && touch "clean/trailing$nl/child"
+  $ rcup -qK -d clean 'trailing*'
+  rcm: unsupported delimiter in pathname
+  [1]
+  $ test ! -e .trailing && test ! -e ".trailing$nl"

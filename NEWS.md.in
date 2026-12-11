@@ -19,8 +19,8 @@ rcm (@PACKAGE_VERSION@) unstable; urgency=low
   * BUGFIX: rcdn runs hooks from explicitly selected dotfiles directories.
   * BUGFIX: preserve literal paths after glob expansion, including paths with
     spaces or shell metacharacters, and keep `.` and `..` out of glob matches.
-    Reject file operands containing `..` components and paths containing
-    colon, newline, tab, or BEL.
+    Reject file operands containing `..` components and listing fields
+    containing colon or newline. Operand lists also reserve tab and BEL.
   * BUGFIX: lsrc -F applies COPY_ALWAYS patterns to nested paths.
   * BUGFIX: rcup and rcdn propagate hook discovery errors and use the same
     repository selection for file operations and post-hooks, including

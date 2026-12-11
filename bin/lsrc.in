@@ -3,35 +3,6 @@
 : ${RCM_LIB:=$(dirname "$0")/../share/rcm}
 . "$RCM_LIB/rcm.sh"
 
-build_path() {
-  local dest="$1"
-  local file="$2"
-  local dotted=$3
-
-  if [ $dotted -eq 1 ]; then
-    print_line "$dest/$file"
-  else
-    print_line "$dest/.$file"
-  fi
-}
-
-file_join() {
-  local result=
-
-  local file
-  for file; do
-    if [ "x$file" != "x." ]; then
-      if [ "x$result" = "x" ]; then
-        result="$file"
-      else
-        result="$result/$file"
-      fi
-    fi
-  done
-
-  print_line "$result"
-}
-
 show_dir() {
   local dir="$1"
   local dest_dir="$2"
@@ -42,27 +13,28 @@ show_dir() {
   local include_file_globs="$7"
   local symlink_dirs_file_globs="$8"
   local mk_dirs_file_globs="$9"
-  local dest_path="$(build_path "$dest_dir" "$dir" $dotted)"
+  local dest_path="$dest_dir/$dir"
+  if [ "$dotted" -eq 0 ]; then dest_path="$dest_dir/.$dir"; fi
 
   $DEBUG "show_dir $1 $2 $3 $4 $5 $6 $7 $8 $9"
 
   $VERBOSE "recurring on $dest_path"
 
   local previous_dir="$PWD"
-  local f next_dir physical_dir
-  local ancestors="$ancestors"
+  local f ancestor next_dir="$dotfiles_subdir/$dir"
+  shift 9
   cd -- "./$dir" || exit 1
   [ -r . ] || $ERROR 1 "lsrc: cannot enumerate $PWD"
-  physical_dir=$(pwd -P) || exit 1
-  validate_manifest_path "$physical_dir"
-  case "$ancestors" in
-    *":$physical_dir:"*) $ERROR 1 "lsrc: directory cycle at $dotfiles_dir/$dotfiles_subdir/$dir" ;;
-  esac
-  ancestors="$ancestors$physical_dir:"
-  next_dir="$(file_join "$dotfiles_subdir" "$dir")"
+  # Keep ancestors as separate arguments so physical names need no encoding.
+  for ancestor; do
+    if [ . -ef "$ancestor" ]; then
+      $ERROR 1 "lsrc: directory cycle at $dotfiles_dir/$dotfiles_subdir/$dir"
+    fi
+  done
+  next_dir=${next_dir#./}
   for f in *; do
     $DEBUG "handling the file $f"
-    handle_file "$f" "$dest_path" "$dotfiles_dir" "$next_dir" 1 "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"
+    handle_file "$f" "$dest_path" "$dotfiles_dir" "$next_dir" 1 "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs" "$@" "$PWD"
   done
   cd -- "$previous_dir" || exit 1
 }
@@ -106,9 +78,11 @@ show_file() {
   local dotfiles_subdir="$4"
   local dotted=$5
   local symlink_dirs_file_globs="$6"
-  local dest_file="$(build_path "$dest_dir" "$file" $dotted)"
-  local src_file="$(file_join "$dotfiles_subdir" "$file")"
-  local abs_src_file="$(file_join "$dotfiles_dir" "$src_file")"
+  local dest_file="$dest_dir/$file" src_file="$dotfiles_subdir/$file"
+  if [ "$dotted" -eq 0 ]; then dest_file="$dest_dir/.$file"; fi
+  src_file=${src_file#./}
+  local abs_src_file="$dotfiles_dir/$src_file"
+  validate_manifest_path "$dest_file"
   local output="$dest_file:$abs_src_file"
 
   if [ $SHOW_SIGILS -eq 1 ]; then
@@ -121,6 +95,7 @@ show_file() {
       $VERBOSE "skipping hidden file $output"
       ;;
     *)
+      validate_manifest_path "$abs_src_file"
       DEST_STACK="$DEST_STACK:$dest_file"
       $PRINT "$output"
       ;;
@@ -140,7 +115,7 @@ handle_file() {
 
   $DEBUG "handle_file $1 $2 $3 $4 $5 $6 $7 $8" "$9"
 
-  validate_relative_path "$file"
+  shift 9
   if [ ! -e "$file" ]; then
     $VERBOSE "skipping non-existent file $file"
   elif is_excluded "$dotfiles_subdir/$file" "$exclude_file_globs" "$include_file_globs"; then
@@ -150,12 +125,12 @@ handle_file() {
     if [ "$RCM_IMPORT_SYMLINK" = 1 ]; then
       show_file "$file" "$dest_dir" "$dotfiles_dir" . "$dotted" '*'
     else
-      show_dir "$file" "$dest_dir" "$dotfiles_dir" . "$dotted" "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"
+      show_dir "$file" "$dest_dir" "$dotfiles_dir" . "$dotted" "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs" "$@"
     fi
   elif [ -d "$file" ] && is_excluded "$dotfiles_subdir/$file" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"; then
     show_file "$file" "$dest_dir" "$dotfiles_dir" "$dotfiles_subdir" $dotted "$symlink_dirs_file_globs"
   elif [ -d "$file" ]; then
-    show_dir "$file" "$dest_dir" "$dotfiles_dir" "$dotfiles_subdir" $dotted "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"
+    show_dir "$file" "$dest_dir" "$dotfiles_dir" "$dotfiles_subdir" $dotted "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs" "$@"
   else
     show_file "$file" "$dest_dir" "$dotfiles_dir" "$dotfiles_subdir" $dotted
   fi
@@ -266,7 +241,7 @@ handle_command_line() {
   local verbosity=0
   local version=0
   local show_sigils=0
-  local dotfiles_dirs=
+  local dotfiles_dirs= encoded_dir
   local excludes=
   local includes=
   local symlink_dirs=
@@ -285,8 +260,8 @@ handle_command_line() {
       q) verbosity=$(($verbosity - 1));;
       d)
         [ -n "$OPTARG" ] || continue
-        validate_manifest_path "$OPTARG"
-        dotfiles_dirs="$dotfiles_dirs $(encode "$OPTARG")"
+        encoded_dir=$(encode "$OPTARG") || exit $?
+        dotfiles_dirs="$dotfiles_dirs $encoded_dir"
         ;;
       V) version=1;;
       x) excludes="$(append_variable "$excludes" "$OPTARG")" ;;
@@ -325,11 +300,8 @@ handle_command_line() {
 show_source() {
   local source_dir="$1"
   local plain="$2"
-  local escaped_file file dotted ancestors
+  local escaped_file file dotted
   cd -- "$source_dir" || exit 1
-  ancestors=$(pwd -P) || exit 1
-  validate_manifest_path "$ancestors"
-  ancestors=":$ancestors:"
   # Split the encoded argument list once. Expand each decoded pattern only
   # in this source, with word splitting disabled so matches stay intact.
   set -f
@@ -365,7 +337,7 @@ show_source() {
       if is_excluded "${file%%/*}" "$undotted_file_globs" "$never_undotted_file_globs"; then
         dotted=1
       fi
-      handle_file "$file" "$DEST_DIR" "$source_dir" . "$dotted" "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs"
+      handle_file "$file" "$DEST_DIR" "$source_dir" . "$dotted" "$exclude_file_globs" "$include_file_globs" "$symlink_dirs_file_globs" "$mk_dirs_file_globs" "$PWD"
     done
   done
 }
@@ -406,13 +378,10 @@ IFS="$saved_ifs"
 for DOTFILES_DIR; do
   cd -- "$relative_root_dir" || exit 1
 
-  validate_manifest_path "$DOTFILES_DIR"
-
   if is_relative "$DOTFILES_DIR"; then
     DOTFILES_DIR="$PWD/$DOTFILES_DIR"
   fi
 
-  validate_manifest_path "$DOTFILES_DIR"
   if [ ! -d "$DOTFILES_DIR" ]; then
     $VERBOSE "skipping non-existent directory: $DOTFILES_DIR"
     continue

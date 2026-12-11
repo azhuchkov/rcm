@@ -86,10 +86,12 @@ case "$tag" in
   *' '*) $ERROR 1 "mkrc: expected a single tag" ;;
 esac
 validate_component "$HOSTNAME"
+validate_operand_path "$OPT_DOTFILES_DIR"
 validate_manifest_path "$OPT_DOTFILES_DIR"
 
 missing_files=0
 for file; do
+  validate_operand_path "$file"
   validate_manifest_path "$file"
   if [ -L "$file" ]; then
     $ERROR 1 "'$file' is a symlink. Cannot process file."
@@ -145,6 +147,8 @@ prepare_paths() {
   done
   file="$DEST_DIR/$normalized"
   dotless=${normalized#.}
+  validate_manifest_path "$file"
+  validate_operand_path "$dotless"
   validate_relative_path "$dotless"
   symlink_parent=$(destination_symlink_parent "$file") || exit $?
   if [ -n "$symlink_parent" ]; then
@@ -158,6 +162,11 @@ prepare_paths() {
     $ERROR 1 "mkrc: reserved repository path: $dotless"
   fi
   target="$dest/$dotless"
+  if is_relative "$target"; then
+    validate_manifest_path "$PWD/$target"
+  else
+    validate_manifest_path "$target"
+  fi
   symlink_parent=$(destination_symlink_parent "$target" "$DOTFILES_DIR") || exit $?
   if [ -n "$symlink_parent" ]; then
     $ERROR 1 "mkrc: destination path contains a symlink: $symlink_parent"

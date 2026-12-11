@@ -61,7 +61,7 @@ handle_command_line() {
   local verbosity=0
   local version=0
   local run_hooks=1
-  local dotfiles_dirs=
+  local dotfiles_dirs= encoded_dir
   local files=
   local excludes=
   local includes=
@@ -87,8 +87,8 @@ handle_command_line() {
       q) verbosity=$(($verbosity - 1));;
       d)
         [ -n "$OPTARG" ] || continue
-        validate_manifest_path "$OPTARG"
-        dotfiles_dirs="$dotfiles_dirs $(encode "$OPTARG")"
+        encoded_dir=$(encode "$OPTARG") || exit $?
+        dotfiles_dirs="$dotfiles_dirs $encoded_dir"
         ;;
       V) version=1 ;;
       x) excludes="$(append_variable "$excludes" "$OPTARG")" ;;
